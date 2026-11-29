@@ -125,7 +125,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 18px;
       margin-block-start: clamp(12px, 2.2svh, 18px);
     }
 
@@ -330,7 +330,7 @@
   <main class="layout" aria-label="Convertidor COP y USD">
     <section class="card" aria-label="Conversión">
       <div class="result" role="status" aria-atomic="true">
-        <span class="result-hint" id="resultHint" hidden>Ingresa una cantidad</span>
+        <span class="result-hint" id="resultHint">Ingresa cantidad</span>
         <span class="result-source" id="resultSource" hidden></span>
         <span class="result-line" id="resultLine" hidden>
           <span class="result-value" id="resultValue"></span>
@@ -446,14 +446,15 @@
       directionButton.setAttribute('aria-label', `${label}. Invertir dirección de conversión`);
     }
 
-    function renderResult(hint = 'Ingresa una cantidad') {
+    function renderResult(hint = 'Ingresa cantidad') {
       const hasAmount = amountInput.value !== '';
       const ready = hasAmount && submitted !== null && rate !== null;
-      byId('resultHint').hidden = !hasAmount || ready;
+      byId('resultHint').hidden = ready;
       byId('resultSource').hidden = !ready;
       byId('resultLine').hidden = !ready;
       if (!ready) {
-        byId('resultHint').textContent = submitted === null ? hint : (rateUnavailable ? 'Tasa no disponible' : 'Esperando la tasa de cambio');
+        const waiting = rateUnavailable ? 'Tasa no disponible' : 'Esperando la tasa de cambio';
+        byId('resultHint').textContent = hasAmount ? (submitted === null ? hint : waiting) : 'Ingresa cantidad';
         return;
       }
       const usdFirst = direction === 'usdToCop';
