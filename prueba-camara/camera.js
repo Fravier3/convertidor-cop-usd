@@ -134,6 +134,18 @@ function cleanFrame(frame, contrast = 0.65) {
   const background = percentile(0.5);
   const lightOnDark = background < 110;
   const threshold = lightOnDark ? background + (light - background) * 0.5 : light * contrast;
+  const inkAt = i => lightOnDark ? smooth[i] > threshold : smooth[i] < threshold;
+  const lines = [];
+  for (let y = 0; y < height; y++) {
+    let count = 0;
+    for (let x = 0; x < width; x++) if (inkAt(y * width + x)) count++;
+    if (count < width * 0.035) continue;
+    const last = lines.at(-1);
+    if (last && y - last.bottom <= 3) last.bottom = y + 1;
+    else lines.push({ top: y, bottom: y + 1 });
+  }
+  // Read the main price line, excluding smaller product descriptions beneath it.
+  const line = lines.reduce((best, next) => !best || next.bottom - next.top > best.bottom - best.top ? next : best, null);
   const bands = [];
   for (let x = 0; x < width; x++) {
     let count = 0;
@@ -141,7 +153,7 @@ function cleanFrame(frame, contrast = 0.65) {
     let bottom = 0;
     for (let y = 0; y < height; y++) {
       const i = y * width + x;
-      const ink = lightOnDark ? smooth[i] > threshold : smooth[i] < threshold;
+      const ink = (!line || y >= line.top - 2 && y < line.bottom + 2) && inkAt(i);
       image.data.fill(ink ? 0 : 255, i * 4, i * 4 + 3);
       if (!ink) continue;
       count++;
@@ -286,10 +298,6 @@ async function scan(session) {
   let last = null;
   let repeats = 0;
   while (current === session) {
-    if (accepted !== null) {
-      await new Promise(resolve => setTimeout(resolve, 80));
-      continue;
-    }
     if (video.readyState >= 2 && video.videoWidth) {
       const revision = session.revision;
       const { value: price, multiple } = await readPrice(session, captureGuide());
@@ -297,11 +305,11 @@ async function scan(session) {
       if (revision !== session.revision) { last = null; repeats = 0; continue; }
       repeats = price === last ? repeats + 1 : 1;
       last = price;
-      if (price !== null && repeats >= 3) {
+      if (price !== null && repeats >= 3 && accepted !== price) {
         accepted = price;
         renderResult();
-        status('Resultado fijado. Pulsa Reset para leer otro precio.');
-      } else {
+        status('Precio detectado. Apunta a otro precio o pulsa Reset.');
+      } else if (accepted === null) {
         status(multiple ? 'Acércate hasta que se vea un solo precio.' : 'Mantén el precio dentro del recuadro.');
       }
     }
