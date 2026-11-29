@@ -750,7 +750,7 @@
         scanModuleLoaded = true;
         const script = document.createElement('script');
         script.type = 'module';
-        script.src = './scan.js?v=1';
+        script.src = './scan.js?v=2';
         script.onerror = () => {
           scanModuleLoaded = false;
           byId('status').textContent = 'No se pudo cargar Scan. Vuelve a tocar la pestaña para reintentar.';

@@ -1,3 +1,5 @@
+import { createPriceEngine } from './price-engine.js?v=1';
+
 'use strict';
 
 const panel = document.getElementById('scanPanel');
@@ -15,6 +17,8 @@ const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximum
 const sourceAmount = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const enginePath = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist';
 let engineLoading;
+let priceEngine;
+let priceEngineLoading;
 let current;
 let rate = null;
 let rateLoading = false;
@@ -90,16 +94,118 @@ function scanPrice(text) {
 
 function captureGuide() {
   const visible = video.getBoundingClientRect();
-  const box = guide.getBoundingClientRect();
   const scale = Math.max(visible.width / video.videoWidth, visible.height / video.videoHeight);
-  const left = (box.left - visible.left + (video.videoWidth * scale - visible.width) / 2) / scale;
-  const top = (box.top - visible.top + (video.videoHeight * scale - visible.height) / 2) / scale;
-  const width = box.width / scale;
-  const height = box.height / scale;
-  canvas.width = 780;
+  const left = (video.videoWidth * scale - visible.width) / (2 * scale);
+  const top = (video.videoHeight * scale - visible.height) / (2 * scale);
+  const width = visible.width / scale;
+  const height = visible.height / scale;
+  canvas.width = Math.min(960, Math.round(width));
   canvas.height = Math.round(canvas.width * height / width);
   context.drawImage(video, left, top, width, height, 0, 0, canvas.width, canvas.height);
   return canvas;
+}
+
+function getPriceEngine() {
+  if (!priceEngineLoading) {
+    const engine = createPriceEngine();
+    priceEngine = engine;
+    priceEngineLoading = engine.ready.then(() => engine).catch(error => {
+      engine.dispose();
+      if (priceEngine === engine) {
+        priceEngine = null;
+        priceEngineLoading = null;
+      }
+      throw error;
+    });
+  }
+  return priceEngineLoading;
+}
+
+async function getDigitWorker(session) {
+  if (session.worker) return session.worker;
+  const engine = await loadEngine();
+  if (current !== session) return null;
+  const worker = await engine.createWorker('eng', engine.OEM.LSTM_ONLY, {
+    workerPath: enginePath + '/worker.min.js',
+    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
+    langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'
+  });
+  if (current !== session) {
+    await worker.terminate();
+    return null;
+  }
+  session.worker = worker;
+  await worker.setParameters({ tessedit_pageseg_mode: engine.PSM.SPARSE_TEXT, tessedit_char_whitelist: '' });
+  return worker;
+}
+
+function selectPriceRegion(items, frame) {
+  const candidates = [];
+  for (const item of items) {
+    if (item.score < 0.5 || !/\d/.test(item.text)) continue;
+    const reading = scanPrice(item.text);
+    if (reading.value === null && !/\$|\b(?:USD|COP|precio|now|ahora|oferta)\b/i.test(item.text)) continue;
+    const xs = item.poly.map(point => point[0]);
+    const ys = item.poly.map(point => point[1]);
+    const box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    const height = box.bottom - box.top;
+    const marked = /\$|\b(?:USD|COP|precio|now|ahora|oferta)\b/i.test(item.text);
+    if (!marked && /%|\d\s*(?:pulgadas|inch|cm|kg|gb|hz)\b|\d[/:-]\d/i.test(item.text)) continue;
+    const centerDistance = Math.abs((box.top + box.bottom) / 2 - frame.height / 2) / frame.height;
+    const currentLabel = /\b(?:now|ahora|precio|oferta)\b/i.test(item.text);
+    const previousLabel = /\b(?:save|ahorra|antes|was|before)\b/i.test(item.text);
+    const priority = (marked ? 2 : 0) + (currentLabel ? 1 : 0) - (previousLabel ? 3 : 0) +
+      height / frame.height * 5 + item.score - centerDistance;
+    candidates.push({ ...box, text: item.text, score: item.score, reading, priority });
+  }
+  candidates.sort((a, b) => b.priority - a.priority);
+  return candidates[0] || null;
+}
+
+async function readPrice(session, frame) {
+  if (session.alternative) {
+    if (!await getDigitWorker(session)) return { value: null, multiple: false };
+    return readLegacyPrice(session, frame);
+  }
+  let items;
+  try {
+    items = await session.priceEngine.recognize(frame);
+  } catch {
+    if (current !== session) return { value: null, multiple: false };
+    session.priceEngine.dispose();
+    if (priceEngine === session.priceEngine) {
+      priceEngine = null;
+      priceEngineLoading = null;
+    }
+    session.alternative = true;
+    status('Preparando lector alternativo…');
+    if (!await getDigitWorker(session)) return { value: null, multiple: false };
+    return readLegacyPrice(session, frame);
+  }
+  if (current !== session) return { value: null, multiple: false };
+  const candidate = selectPriceRegion(items, frame);
+  if (!candidate) return { value: null, multiple: false };
+  const margin = Math.max(8, (candidate.bottom - candidate.top) * 0.25);
+  const box = {
+    left: Math.max(0, candidate.left - margin),
+    right: Math.min(frame.width, candidate.right + margin),
+    top: Math.max(0, candidate.top - margin),
+    bottom: Math.min(frame.height, candidate.bottom + margin)
+  };
+  const priceImage = paddedImage(frame, box);
+  const bands = cleanFrame(priceImage);
+  let raised = splitRaisedCents(bands);
+  if (!raised) raised = splitRaisedCents(cleanFrame(priceImage, 0.55));
+  if (!raised) raised = splitRaisedCents(cleanFrame(priceImage, 0.75));
+  if (raised || candidate.score < 0.88 || candidate.reading.value === null || /[°º⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(candidate.text)) {
+    if (!await getDigitWorker(session)) return { value: null, multiple: false };
+    let checked = await readLegacyPrice(session, priceImage);
+    if (current !== session) return { value: null, multiple: false };
+    if (checked.value === null) checked = await readLegacyPrice(session, frame);
+    if (current !== session) return { value: null, multiple: false };
+    return { ...checked, confidence: candidate.score };
+  }
+  return { ...candidate.reading, confidence: candidate.score };
 }
 
 function cleanFrame(frame, contrast = 0.65) {
@@ -270,7 +376,7 @@ function ocrPrice(data) {
   return reading;
 }
 
-async function readPrice(session, frame) {
+async function readLegacyPrice(session, frame) {
   const bands = cleanFrame(frame);
   let split = splitRaisedCents(bands);
   if (!split) split = splitRaisedCents(cleanFrame(frame, 0.55));
@@ -351,7 +457,7 @@ async function scan(session) {
       if (revision !== session.revision) { last = null; repeats = 0; continue; }
       repeats = price === last ? repeats + 1 : 1;
       last = price;
-      if (price !== null && repeats >= 3 && accepted !== price) {
+      if (price !== null && repeats >= 2 && accepted !== price) {
         accepted = price;
         renderResult();
         status('Precio detectado. Apunta a otro precio o pulsa Reset.');
@@ -398,25 +504,17 @@ async function openCamera() {
     video.srcObject = stream;
     await video.play();
     if (current !== session) return;
-    status('Preparando el lector de precios…');
-    const engine = await loadEngine();
-    if (current !== session) return;
-    const worker = await engine.createWorker('eng', engine.OEM.LSTM_ONLY, {
-      workerPath: enginePath + '/worker.min.js',
-      corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.1.2',
-      langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'
-    });
-    if (current !== session) {
-      await worker.terminate();
-      return;
+    status('Cargando lector… La primera vez puede tardar unos segundos.');
+    try {
+      session.priceEngine = await getPriceEngine();
+    } catch {
+      if (current !== session) return;
+      status('Preparando lector alternativo…');
+      session.alternative = true;
+      await getDigitWorker(session);
     }
-    session.worker = worker;
-    await worker.setParameters({
-      tessedit_pageseg_mode: engine.PSM.SPARSE_TEXT,
-      tessedit_char_whitelist: ''
-    });
     if (current !== session) return;
-    status('Mantén el precio dentro del recuadro.');
+    status('Apunta al precio. También puedes acercarte para ampliar los números.');
     await scan(session);
   } catch (error) {
     if (current !== session) return;
@@ -447,6 +545,11 @@ direction.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && current) stopSession();
 });
-addEventListener('pagehide', () => { if (current) stopSession(); });
+addEventListener('pagehide', () => {
+  if (current) stopSession();
+  priceEngine?.dispose();
+  priceEngine = null;
+  priceEngineLoading = null;
+});
 loadRate();
-loadEngine().catch(() => {});
+getPriceEngine().catch(() => {});

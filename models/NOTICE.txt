@@ -1,0 +1,7 @@
+PaddleOCR PP-OCRv6 tiny detection and recognition models.
+Copyright PaddlePaddle Authors. Apache License 2.0.
+
+Source project: https://github.com/PaddlePaddle/PaddleOCR
+Source model archives:
+https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_det_onnx_infer.tar
+https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_rec_onnx_infer.tar
