@@ -278,9 +278,15 @@
       margin-bottom: 8px;
     }
 
+    .amount-field {
+      position: relative;
+      margin-bottom: clamp(8px, 1.8svh, 15px);
+    }
     input#amount {
+      display: block;
       width: 100%;
       padding: clamp(7px, 1.5svh, 13px) 14px;
+      padding-inline-end: 54px;
       border-radius: 16px;
       border: 1px solid var(--card-border);
       background: rgba(255,255,255,0.06);
@@ -288,7 +294,6 @@
       font-size: 24px;
       font-weight: 700;
       color: var(--text);
-      margin-bottom: clamp(8px, 1.8svh, 15px);
       font-variant-numeric: tabular-nums;
       transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
     }
@@ -299,6 +304,33 @@
       background: rgba(255,255,255,0.1);
       box-shadow: 0 0 0 4px rgba(75,233,214,0.18);
     }
+    .clear-amount {
+      position: absolute;
+      inset-inline-end: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 12px;
+      background: none;
+      color: #f6f5ff;
+      cursor: pointer;
+    }
+    .clear-amount svg {
+      box-sizing: content-box;
+      padding: 6px;
+      border: 1px solid rgba(181, 165, 255, 0.55);
+      border-radius: 50%;
+      background: linear-gradient(135deg, #6244bc, #176d80);
+      box-shadow: 0 2px 12px rgba(104, 83, 255, 0.32);
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+    .clear-amount:hover svg { filter: brightness(1.2); }
+    .clear-amount:active svg { transform: scale(0.88); }
 
     button.convert-btn {
       width: 100%;
@@ -370,7 +402,7 @@
       .result-value { font-size: clamp(22px, 8vw, 29px); }
     }
     @media (prefers-reduced-motion: reduce) {
-      input#amount, .convert-btn { transition: none; }
+      input#amount, .convert-btn, .clear-amount svg { transition: none; }
     }
   </style>
 </head>
@@ -406,7 +438,14 @@
 
       <form id="converter">
         <label class="field-label" for="amount">CANTIDAD</label>
-        <input type="text" id="amount" placeholder="0" inputmode="decimal" autocomplete="off" />
+        <div class="amount-field">
+          <input type="text" id="amount" placeholder="0" inputmode="decimal" autocomplete="off" />
+          <button class="clear-amount" id="clearAmount" type="button" aria-label="Borrar cantidad" title="Borrar cantidad" hidden>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="m4 4 8 8m0-8-8 8"></path>
+            </svg>
+          </button>
+        </div>
         <button class="convert-btn" type="submit">Convertir</button>
       </form>
 
@@ -438,6 +477,7 @@
   <script>
     const byId = id => document.getElementById(id);
     const amountInput = byId('amount');
+    const clearAmountButton = byId('clearAmount');
     const directionButton = byId('directionBtn');
     const directionLabel = directionButton.firstElementChild;
     const rateToggle = byId('rateToggle');
@@ -462,6 +502,7 @@
     const saved = readSaved('sessionStorage', draftKey);
     let direction = saved?.direction === 'usdToCop' ? 'usdToCop' : 'copToUsd';
     amountInput.value = typeof saved?.amount === 'string' ? saved.amount : '';
+    clearAmountButton.hidden = amountInput.value === '';
     let submitted = amountInput.value !== '' && saved?.submitted > 0 ? saved.submitted : null;
 
     const savedRate = readSaved('localStorage', rateKey);
@@ -572,13 +613,21 @@
       save('sessionStorage', draftKey, { amount: amountInput.value, direction, submitted });
     }
 
-    amountInput.addEventListener('input', () => {
+    function updateAmountField() {
       if (!amountInput.value.trim()) {
         amountInput.value = '';
         submitted = null;
         renderResult();
       }
+      clearAmountButton.hidden = amountInput.value === '';
       saveDraft();
+    }
+
+    amountInput.addEventListener('input', updateAmountField);
+    clearAmountButton.addEventListener('click', () => {
+      amountInput.value = '';
+      updateAmountField();
+      amountInput.focus();
     });
 
     function normalizeAmount(value) {
