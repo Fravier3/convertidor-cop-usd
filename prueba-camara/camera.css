@@ -73,3 +73,7 @@ video { position: absolute; width: 100%; height: 100%; object-fit: cover; }
 .action { background: linear-gradient(115deg, #6242ce, #176f83); }
 .rate, .privacy { text-align: center; color: var(--muted); font-size: 12px; margin: 9px 0 0; }
 [hidden] { display: none !important; }
+
+.camera-actions { display: flex; gap: 10px; }
+.reset { width: 90px; margin: 0; flex-shrink: 0; }
+.reset:disabled { opacity: 0.4; cursor: default; }

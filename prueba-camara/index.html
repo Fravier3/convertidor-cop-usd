@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex">
   <title>USD-COP · Prueba de cámara</title>
   <link rel="icon" href="../icon-v2-192.png">
-  <link rel="stylesheet" href="./camera.css?v=3">
-  <script src="./camera.js?v=5" defer></script>
+  <link rel="stylesheet" href="./camera.css?v=6">
+  <script src="./camera.js?v=6" defer></script>
 </head>
 <body>
   <main>
@@ -28,7 +28,10 @@
       </p>
     </div>
     <p class="status" id="status" role="status">Apunta el recuadro a un solo precio.</p>
-    <button class="action" id="start" type="button">Activar cámara</button>
+    <div class="camera-actions">
+      <button class="action" id="start" type="button">Activar cámara</button>
+      <button class="direction reset" id="reset" type="button" disabled>Reset</button>
+    </div>
     <p class="rate" id="rate" role="status">Cargando tasa…</p>
     <p class="privacy">La lectura se hace en tu dispositivo.</p>
   </main>

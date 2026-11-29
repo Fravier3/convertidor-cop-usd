@@ -193,23 +193,6 @@ function splitRaisedCents(bands) {
   ];
 }
 
-const sceneCanvas = document.createElement('canvas');
-sceneCanvas.width = 32;
-sceneCanvas.height = 20;
-const sceneContext = sceneCanvas.getContext('2d', { willReadFrequently: true });
-
-function sceneSignature(frame) {
-  sceneContext.drawImage(frame, 0, 0, 32, 20);
-  const pixels = sceneContext.getImageData(0, 0, 32, 20).data;
-  const signature = Array.from({ length: 640 }, (_, i) => (pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2]) / 3);
-  const average = signature.reduce((sum, value) => sum + value, 0) / signature.length;
-  return signature.map(value => value - average);
-}
-
-function sceneChanged(before, after) {
-  return before.reduce((sum, value, i) => sum + Math.abs(value - after[i]), 0) / before.length > 10;
-}
-
 function paddedImage(image, { left = 0, top = 0, right = image.width, bottom = image.height } = {}) {
   const padded = document.createElement('canvas');
   const border = 16;
@@ -225,41 +208,62 @@ function paddedImage(image, { left = 0, top = 0, right = image.width, bottom = i
   return padded;
 }
 
+function ocrPrice(data) {
+  const reading = scanPrice(data.text);
+  const words = (data.blocks || []).flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines.flatMap(line => line.words)));
+  for (const word of words) {
+    const symbols = (word.symbols || []).filter(symbol => /\d/.test(symbol.text));
+    if (symbols.length < 3 || parsePrice(word.text.replace(/[^\d.,]/g, '')) !== reading.value) continue;
+    const whole = symbols.slice(0, -2);
+    const cents = symbols.slice(-2);
+    const baseHeight = Math.max(...whole.map(symbol => symbol.bbox.y1 - symbol.bbox.y0));
+    const baseline = Math.max(...whole.map(symbol => symbol.bbox.y1));
+    if (cents.every(symbol => symbol.bbox.y1 - symbol.bbox.y0 < baseHeight * 0.8 && baseline - symbol.bbox.y1 > baseHeight * 0.15)) {
+      const value = Number(whole.map(symbol => symbol.text).join('')) + Number(cents.map(symbol => symbol.text).join('')) / 100;
+      return { value, multiple: false };
+    }
+  }
+  return reading;
+}
+
 async function readPrice(session, frame) {
   const bands = cleanFrame(frame);
-  const split = splitRaisedCents(bands);
+  let split = splitRaisedCents(bands);
+  if (!split) split = splitRaisedCents(cleanFrame(frame, 0.55));
+  if (!split) split = splitRaisedCents(cleanFrame(frame, 0.75));
   if (split) {
     const [main, cents] = split;
     const whole = (await session.worker.recognize(paddedImage(clean, main))).data;
     if (current !== session) return { value: null, multiple: false };
     const centsImage = paddedImage(clean, cents);
     const { PSM } = window.Tesseract;
-    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_WORD });
+    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_WORD, tessedit_char_whitelist: '0123456789' });
     if (current !== session) return { value: null, multiple: false };
     const fraction = (await session.worker.recognize(centsImage)).data;
     if (current !== session) return { value: null, multiple: false };
-    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, tessedit_char_whitelist: '' });
     const amount = scanPrice(whole.text);
     const digits = fraction.text.trim();
     if (whole.confidence >= 50 && fraction.confidence >= 55 && /^\d{2}$/.test(digits) &&
         Number.isInteger(amount.value)) return { value: amount.value + Number(digits) / 100, multiple: false };
     return { value: null, multiple: amount.multiple };
   }
-  const { data } = await session.worker.recognize(frame);
-  const reading = scanPrice(data.text);
+  const { data } = await session.worker.recognize(frame, {}, { text: true, blocks: true });
+  const reading = ocrPrice(data);
   if (data.confidence >= 70 && reading.value !== null || current !== session) return reading;
   cleanFrame(frame, 0.55);
   await session.worker.setParameters({ tessedit_pageseg_mode: window.Tesseract.PSM.SINGLE_LINE });
-  const fallback = (await session.worker.recognize(paddedImage(clean))).data;
+  const fallback = (await session.worker.recognize(paddedImage(clean), {}, { text: true, blocks: true })).data;
   if (current !== session) return { value: null, multiple: false };
   await session.worker.setParameters({ tessedit_pageseg_mode: window.Tesseract.PSM.SPARSE_TEXT });
-  const cleaned = scanPrice(fallback.text);
+  const cleaned = ocrPrice(fallback);
 
   return { value: fallback.confidence >= 40 ? cleaned.value : null, multiple: cleaned.multiple };
 }
 
 function renderResult() {
   result.hidden = accepted === null;
+  $('reset').disabled = accepted === null;
   if (accepted === null) return;
   $('detected').textContent = (source === 'USD' ? money : sourceAmount).format(accepted) + ' ' + source;
   $('converted').textContent = rate === null ? 'Tasa no disponible' : '≈ ' +
@@ -281,32 +285,24 @@ function stopSession(message = 'Cámara apagada. Puedes activarla de nuevo.') {
 async function scan(session) {
   let last = null;
   let repeats = 0;
-  let acceptedScene = null;
   while (current === session) {
+    if (accepted !== null) {
+      await new Promise(resolve => setTimeout(resolve, 80));
+      continue;
+    }
     if (video.readyState >= 2 && video.videoWidth) {
-      const frame = captureGuide();
-      const scene = sceneSignature(frame);
-      if (acceptedScene && sceneChanged(acceptedScene, scene)) {
-        accepted = null;
-        acceptedScene = null;
-        last = null;
-        repeats = 0;
-        renderResult();
-        status('Mantén el precio dentro del recuadro.');
-      }
-      const { value: price, multiple } = await readPrice(session, frame);
+      const revision = session.revision;
+      const { value: price, multiple } = await readPrice(session, captureGuide());
       if (current !== session) return;
+      if (revision !== session.revision) { last = null; repeats = 0; continue; }
       repeats = price === last ? repeats + 1 : 1;
       last = price;
-      if (price !== null && repeats >= 2) {
-        if (accepted === null) {
-          accepted = price;
-          acceptedScene = scene;
-          renderResult();
-          status('Precio detectado. Apunta a otro para convertirlo.');
-        }
-      } else if (price !== accepted || price === null) {
-        if (accepted === null) status(multiple ? 'Acércate hasta que se vea un solo precio.' : 'Mantén el precio dentro del recuadro.');
+      if (price !== null && repeats >= 3) {
+        accepted = price;
+        renderResult();
+        status('Resultado fijado. Pulsa Reset para leer otro precio.');
+      } else {
+        status(multiple ? 'Acércate hasta que se vea un solo precio.' : 'Mantén el precio dentro del recuadro.');
       }
     }
     await new Promise(resolve => setTimeout(resolve, 80));
@@ -318,7 +314,7 @@ async function openCamera() {
     status('La cámara no está disponible en este navegador.');
     return;
   }
-  const session = {};
+  const session = { revision: 0 };
   current = session;
   start.textContent = 'Apagar cámara';
   status('Abriendo cámara…');
@@ -369,6 +365,13 @@ async function openCamera() {
       : (session.stream ? 'El lector no pudo iniciarse. Intenta de nuevo con conexión.' : 'No se pudo abrir la cámara. Intenta de nuevo.'));
   }
 }
+
+$('reset').addEventListener('click', () => {
+  accepted = null;
+  if (current) current.revision++;
+  renderResult();
+  status(current ? 'Mantén el precio dentro del recuadro.' : 'Activa la cámara para leer un precio.');
+});
 
 start.addEventListener('click', () => current ? stopSession() : openCamera());
 direction.addEventListener('click', () => {
