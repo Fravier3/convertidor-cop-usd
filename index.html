@@ -330,7 +330,7 @@
   <main class="layout" aria-label="Convertidor COP y USD">
     <section class="card" aria-label="Conversión">
       <div class="result" role="status" aria-atomic="true">
-        <span class="result-hint" id="resultHint">Ingresa una cantidad</span>
+        <span class="result-hint" id="resultHint" hidden>Ingresa una cantidad</span>
         <span class="result-source" id="resultSource" hidden></span>
         <span class="result-line" id="resultLine" hidden>
           <span class="result-value" id="resultValue"></span>
@@ -393,8 +393,8 @@
 
     const saved = readSaved('sessionStorage', draftKey);
     let direction = saved?.direction === 'usdToCop' ? 'usdToCop' : 'copToUsd';
-    let submitted = saved?.submitted > 0 ? saved.submitted : null;
     amountInput.value = typeof saved?.amount === 'string' ? saved.amount : '';
+    let submitted = amountInput.value !== '' && saved?.submitted > 0 ? saved.submitted : null;
 
     const savedRate = readSaved('localStorage', rateKey);
     let rate = validRate(savedRate?.rate) ? savedRate.rate : null;
@@ -447,8 +447,9 @@
     }
 
     function renderResult(hint = 'Ingresa una cantidad') {
-      const ready = submitted !== null && rate !== null;
-      byId('resultHint').hidden = ready;
+      const hasAmount = amountInput.value !== '';
+      const ready = hasAmount && submitted !== null && rate !== null;
+      byId('resultHint').hidden = !hasAmount || ready;
       byId('resultSource').hidden = !ready;
       byId('resultLine').hidden = !ready;
       if (!ready) {
@@ -502,20 +503,24 @@
         amountInput.value = formatted;
         amountInput.setSelectionRange(position, position);
       }
+      if (!formatted) {
+        submitted = null;
+        renderResult();
+      }
       saveDraft();
     });
 
-    function convertInput(emptyHint = 'Ingresa una cantidad válida') {
+    function convertInput() {
       const amount = Number(amountInput.value.replace(/,/g, ''));
       submitted = Number.isSafeInteger(amount) && amount > 0 ? amount : null;
-      renderResult(amountInput.value ? 'Ingresa una cantidad válida' : emptyHint);
+      renderResult('Ingresa una cantidad válida');
       saveDraft();
     }
 
     directionButton.addEventListener('click', () => {
       direction = direction === 'usdToCop' ? 'copToUsd' : 'usdToCop';
       renderDirection();
-      convertInput('Ingresa una cantidad');
+      convertInput();
     });
 
     byId('converter').addEventListener('submit', event => {
