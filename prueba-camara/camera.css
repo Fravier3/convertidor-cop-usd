@@ -47,9 +47,9 @@ video { position: absolute; width: 100%; height: 100%; object-fit: cover; }
 .guide {
   position: absolute;
   left: 10%;
-  top: 37%;
+  top: 32%;
   width: 80%;
-  height: 26%;
+  height: 36%;
   border: 2px solid var(--accent);
   border-radius: 14px;
   box-shadow: 0 0 0 90vw #07051150;

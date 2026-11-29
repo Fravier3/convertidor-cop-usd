@@ -90,11 +90,13 @@ function captureGuide() {
   return canvas;
 }
 
-function cleanFrame(frame) {
+function cleanFrame(frame, contrast = 0.65) {
   clean.width = Math.min(520, frame.width);
   clean.height = Math.round(frame.height * clean.width / frame.width);
   const { width, height } = clean;
+  cleanContext.filter = 'blur(1.5px)';
   cleanContext.drawImage(frame, 0, 0, width, height);
+  cleanContext.filter = 'none';
   const image = cleanContext.getImageData(0, 0, width, height);
   const gray = new Uint8Array(width * height);
   const horizontal = new Uint8Array(gray.length);
@@ -126,9 +128,9 @@ function cleanFrame(frame) {
   }
   const dark = percentile(0.1);
   const light = percentile(0.9);
-  const threshold = dark + (light - dark) * 0.50;
   const background = percentile(0.5);
-  const lightOnDark = background < threshold;
+  const lightOnDark = background < 110;
+  const threshold = lightOnDark ? background + (light - background) * 0.5 : light * contrast;
   const bands = [];
   for (let x = 0; x < width; x++) {
     let count = 0;
@@ -161,7 +163,7 @@ function splitRaisedCents(bands) {
   if (bands.length < 2) return null;
   const tall = bands.reduce((a, b) => a.bottom - a.top >= b.bottom - b.top ? a : b);
   const height = tall.bottom - tall.top;
-  if (height < clean.height * 0.3) return null;
+  if (height < clean.height * 0.2) return null;
   const raised = ({ top, bottom }) => {
     const ratio = (bottom - top) / height;
     return ratio >= 0.32 && ratio <= 0.73 && Math.abs(top - tall.top) <= height * 0.25 &&
@@ -219,10 +221,15 @@ async function readPrice(session, frame) {
   }
   const { data } = await session.worker.recognize(frame);
   const reading = scanPrice(data.text);
-  if (data.confidence >= 55 && reading.value !== null || reading.multiple || current !== session) return reading;
+  if (data.confidence >= 70 && reading.value !== null || current !== session) return reading;
+  cleanFrame(frame, 0.55);
+  await session.worker.setParameters({ tessedit_pageseg_mode: window.Tesseract.PSM.SINGLE_LINE });
   const fallback = (await session.worker.recognize(paddedImage(clean))).data;
+  if (current !== session) return { value: null, multiple: false };
+  await session.worker.setParameters({ tessedit_pageseg_mode: window.Tesseract.PSM.SPARSE_TEXT });
   const cleaned = scanPrice(fallback.text);
-  return { value: fallback.confidence >= 50 ? cleaned.value : null, multiple: cleaned.multiple };
+
+  return { value: fallback.confidence >= 40 ? cleaned.value : null, multiple: cleaned.multiple };
 }
 
 function renderResult() {
@@ -255,7 +262,7 @@ async function scan(session) {
       if (current !== session) return;
       repeats = price === last ? repeats + 1 : 1;
       last = price;
-      if (price !== null && repeats >= 2) {
+      if (price !== null && repeats >= 3) {
         misses = 0;
         if (accepted !== price) {
           accepted = price;
