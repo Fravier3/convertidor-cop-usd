@@ -2,14 +2,13 @@
   "name": "Convertidor COP/USD",
   "short_name": "Convertidor",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f2f4f8",
-  "theme_color": "#2d89ef",
+  "background_color": "#120f1f",
+  "theme_color": "#120f1f",
   "icons": [
-    {
-      "src": "icon.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
+    { "src": "icon-v2-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-v2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-v2-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
