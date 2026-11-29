@@ -215,10 +215,10 @@
     .toggle-btn:active { transform: scale(0.96); }
     .toggle-btn .arrow {
       display: inline-flex;
-      transition: color 0.25s ease;
+      transition: transform 0.35s cubic-bezier(.34,1.56,.64,1);
       color: var(--cop);
     }
-    .toggle-btn.flipped .arrow { color: var(--usd); }
+    .toggle-btn.flipped .arrow { transform: rotate(180deg); color: var(--usd); }
 
     label.field-label {
       display: block;
@@ -318,7 +318,7 @@
       .quick-table th, .quick-table td { padding-block: 3px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      *, *::after { animation: none !important; transition: none !important; }
+      input#amount, .convert-btn { transition: none; }
     }
   </style>
 </head>
@@ -376,8 +376,6 @@
     const amountInput = byId('amount');
     const directionButton = byId('directionBtn');
     const directionLabel = directionButton.firstElementChild;
-    const directionArrow = directionButton.querySelector('.arrow');
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const whole = new Intl.NumberFormat('en-US');
     const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const draftKey = 'convertidor:draft';
@@ -395,7 +393,6 @@
 
     const saved = readSaved('sessionStorage', draftKey);
     let direction = saved?.direction === 'usdToCop' ? 'usdToCop' : 'copToUsd';
-    let arrowBounce;
     let submitted = saved?.submitted > 0 ? saved.submitted : null;
     amountInput.value = typeof saved?.amount === 'string' ? saved.amount : '';
 
@@ -512,22 +509,6 @@
       direction = direction === 'usdToCop' ? 'copToUsd' : 'usdToCop';
       submitted = null;
       renderDirection();
-      if (!reducedMotion.matches) {
-        const spin = direction === 'usdToCop' ? 1 : -1;
-        arrowBounce?.cancel();
-        arrowBounce = directionArrow.animate([
-          { transform: 'translateY(0) rotate(0deg) scale(1)' },
-          { transform: `translateY(-7px) rotate(${180 * spin}deg) scale(1.35)`, offset: 0.4 },
-          { transform: `translateY(1px) rotate(${360 * spin}deg) scale(0.92)`, offset: 0.74 },
-          { transform: `translateY(-2px) rotate(${360 * spin}deg) scale(1.07)`, offset: 0.86 },
-          { transform: `translateY(0) rotate(${360 * spin}deg) scale(1)` }
-        ], { duration: 490, easing: 'ease-in-out' });
-
-        directionLabel.animate([
-          { opacity: 0.4, transform: direction === 'usdToCop' ? 'translateX(-8px)' : 'translateX(8px)' },
-          { opacity: 1, transform: 'translateX(0)' }
-        ], { duration: 280, easing: 'cubic-bezier(.2,.75,.3,1)' });
-      }
       renderResult('Pulsa Convertir');
       saveDraft();
     });
