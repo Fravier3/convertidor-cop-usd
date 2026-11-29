@@ -71,7 +71,10 @@ function parsePrice(value) {
 }
 
 function scanPrice(text) {
-  const matches = text.match(/\d[\d.,]*/g) || [];
+  // A currency marker identifies a price among product numbers and other text.
+  const marked = Array.from(text.matchAll(/(?:US\s*\$|COP\s*\$?|\$)\s*(\d[\d.,]*)|(\d[\d.,]*)\s*(?:USD|COP)\b/gi),
+    match => match[1] || match[2]);
+  const matches = marked.length ? marked : Array.from(text.matchAll(/(?:^|[^\p{L}\d])(\d[\d.,]*)(?!\p{L})/gu), match => match[1]);
   const prices = new Set(matches.map(token => parsePrice(token.replace(/[.,]+$/, ''))).filter(price => price !== null));
   return { value: prices.size === 1 ? prices.values().next().value : null, multiple: prices.size > 1 };
 }
@@ -262,7 +265,7 @@ async function scan(session) {
       if (current !== session) return;
       repeats = price === last ? repeats + 1 : 1;
       last = price;
-      if (price !== null && repeats >= 3) {
+      if (price !== null && repeats >= 2) {
         misses = 0;
         if (accepted !== price) {
           accepted = price;
@@ -277,7 +280,7 @@ async function scan(session) {
         if (accepted === null) status(multiple ? 'Acércate hasta que se vea un solo precio.' : 'Mantén el precio dentro del recuadro.');
       }
     }
-    await new Promise(resolve => setTimeout(resolve, 650));
+    await new Promise(resolve => setTimeout(resolve, 80));
   }
 }
 
@@ -325,7 +328,7 @@ async function openCamera() {
     session.worker = worker;
     await worker.setParameters({
       tessedit_pageseg_mode: engine.PSM.SPARSE_TEXT,
-      tessedit_char_whitelist: '0123456789,.$ '
+      tessedit_char_whitelist: ''
     });
     if (current !== session) return;
     status('Mantén el precio dentro del recuadro.');
@@ -349,3 +352,4 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pagehide', () => { if (current) stopSession(); });
 loadRate();
+loadEngine().catch(() => {});
