@@ -215,7 +215,7 @@
     .toggle-btn:active { transform: scale(0.96); }
     .toggle-btn .arrow {
       display: inline-flex;
-      transition: transform 0.35s cubic-bezier(.34,1.56,.64,1);
+      transition: transform 0.42s cubic-bezier(.34,1.56,.64,1), color 0.25s ease;
       color: var(--cop);
     }
     .toggle-btn.flipped .arrow { transform: rotate(180deg); color: var(--usd); }
@@ -372,6 +372,8 @@
     const byId = id => document.getElementById(id);
     const amountInput = byId('amount');
     const directionButton = byId('directionBtn');
+    const directionLabel = directionButton.firstElementChild;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const whole = new Intl.NumberFormat('en-US');
     const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const draftKey = 'convertidor:draft';
@@ -437,7 +439,7 @@
     function renderDirection() {
       const usdFirst = direction === 'usdToCop';
       const label = usdFirst ? 'USD → COP' : 'COP → USD';
-      directionButton.firstElementChild.textContent = label;
+      directionLabel.textContent = label;
       directionButton.classList.toggle('flipped', usdFirst);
       directionButton.setAttribute('aria-label', `${label}. Invertir dirección de conversión`);
     }
@@ -505,6 +507,12 @@
       direction = direction === 'usdToCop' ? 'copToUsd' : 'usdToCop';
       submitted = null;
       renderDirection();
+      if (!reducedMotion.matches) {
+        directionLabel.animate([
+          { opacity: 0.4, transform: direction === 'usdToCop' ? 'translateX(-8px)' : 'translateX(8px)' },
+          { opacity: 1, transform: 'translateX(0)' }
+        ], { duration: 280, easing: 'cubic-bezier(.2,.75,.3,1)' });
+      }
       renderResult('Pulsa Convertir');
       saveDraft();
     });
