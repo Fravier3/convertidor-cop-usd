@@ -1,6 +1,6 @@
 {
-  "name": "Convertidor COP/USD",
-  "short_name": "Convertidor",
+  "name": "USD-COP",
+  "short_name": "USD-COP",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

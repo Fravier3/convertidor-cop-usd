@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="app-revision" content="__APP_REVISION__">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"/>
-  <title>Convertidor COP ↔ USD</title>
+  <title>USD-COP</title>
 
   <link rel="apple-touch-icon" href="apple-touch-icon-v2.png" sizes="180x180">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="Convertidor">
+  <meta name="apple-mobile-web-app-title" content="USD-COP">
   <meta name="theme-color" content="#120f1f">
   <link rel="manifest" href="manifest.json">
 
@@ -126,7 +126,7 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      margin-bottom: 14px;
+      margin-block-start: clamp(12px, 2.2svh, 18px);
     }
 
     .pulse-dot {
@@ -269,6 +269,7 @@
     button.convert-btn:hover { filter: brightness(1.1); }
     button.convert-btn:active { transform: scale(0.97); }
 
+    .quick-guide { margin-block-start: clamp(8px, 1.4svh, 12px); }
     .quick-guide h2 {
       margin: 0 0 clamp(6px, 1.3svh, 12px);
       text-align: center;
@@ -309,7 +310,8 @@
     }
     @media (max-height: 720px) {
       .result { min-height: 60px; }
-      .live-row { margin-top: 10px; }
+      .live-row { margin-block: 14px 8px; }
+      .quick-guide { margin-block-start: 5px; }
       label.field-label { margin-bottom: 5px; }
     }
     @media (prefers-reduced-motion: reduce) {
