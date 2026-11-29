@@ -8,6 +8,8 @@ const direction = $('direction');
 const result = $('result');
 const canvas = document.createElement('canvas');
 const context = canvas.getContext('2d', { willReadFrequently: true });
+const clean = document.createElement('canvas');
+const cleanContext = clean.getContext('2d', { willReadFrequently: true });
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sourceAmount = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const enginePath = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist';
@@ -88,10 +90,145 @@ function captureGuide() {
   return canvas;
 }
 
+function cleanFrame(frame) {
+  clean.width = Math.min(520, frame.width);
+  clean.height = Math.round(frame.height * clean.width / frame.width);
+  const { width, height } = clean;
+  cleanContext.drawImage(frame, 0, 0, width, height);
+  const image = cleanContext.getImageData(0, 0, width, height);
+  const gray = new Uint8Array(width * height);
+  const horizontal = new Uint8Array(gray.length);
+  const smooth = new Uint8Array(gray.length);
+  const levels = new Uint32Array(256);
+  for (let i = 0; i < gray.length; i++) {
+    const offset = i * 4;
+    gray[i] = (image.data[offset] * 77 + image.data[offset + 1] * 150 + image.data[offset + 2] * 29) >> 8;
+  }
+  // Averaging neighbors reduces the pixel grid when aiming at another screen.
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const luma = offset => gray[row + Math.max(0, Math.min(width - 1, x + offset))];
+      horizontal[row + x] = (luma(-2) + 4 * luma(-1) + 6 * luma(0) + 4 * luma(1) + luma(2)) >> 4;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const luma = offset => horizontal[Math.max(0, Math.min(height - 1, y + offset)) * width + x];
+      const i = y * width + x;
+      smooth[i] = (luma(-2) + 4 * luma(-1) + 6 * luma(0) + 4 * luma(1) + luma(2)) >> 4;
+      levels[smooth[i]]++;
+    }
+  }
+  function percentile(fraction) {
+    let remaining = gray.length * fraction;
+    return levels.findIndex(count => (remaining -= count) <= 0);
+  }
+  const dark = percentile(0.1);
+  const light = percentile(0.9);
+  const threshold = dark + (light - dark) * 0.50;
+  const background = percentile(0.5);
+  const lightOnDark = background < threshold;
+  const bands = [];
+  for (let x = 0; x < width; x++) {
+    let count = 0;
+    let top = height;
+    let bottom = 0;
+    for (let y = 0; y < height; y++) {
+      const i = y * width + x;
+      const ink = lightOnDark ? smooth[i] > threshold : smooth[i] < threshold;
+      image.data.fill(ink ? 0 : 255, i * 4, i * 4 + 3);
+      if (!ink) continue;
+      count++;
+      top = Math.min(top, y);
+      bottom = y + 1;
+    }
+    if (count < Math.max(4, height * 0.085)) continue;
+    const last = bands.at(-1);
+    if (last && x - last.right <= 2) {
+      last.right = x + 1;
+      last.top = Math.min(last.top, top);
+      last.bottom = Math.max(last.bottom, bottom);
+    } else {
+      bands.push({ left: x, right: x + 1, top, bottom });
+    }
+  }
+  cleanContext.putImageData(image, 0, 0);
+  return bands.filter(band => band.right - band.left >= 4);
+}
+
+function splitRaisedCents(bands) {
+  if (bands.length < 2) return null;
+  const tall = bands.reduce((a, b) => a.bottom - a.top >= b.bottom - b.top ? a : b);
+  const height = tall.bottom - tall.top;
+  if (height < clean.height * 0.3) return null;
+  const raised = ({ top, bottom }) => {
+    const ratio = (bottom - top) / height;
+    return ratio >= 0.32 && ratio <= 0.73 && Math.abs(top - tall.top) <= height * 0.25 &&
+      tall.bottom - bottom > height * 0.22;
+  };
+  const lastCent = bands.at(-1);
+  if (!raised(lastCent)) return null;
+  const previous = bands.at(-2);
+  const split = bands.length > 2 && raised(previous) && lastCent.left - previous.right <= height * 0.35 ? -2 : -1;
+  const firstCent = bands.at(split);
+  const main = bands.slice(0, split);
+  if (firstCent.left - main.at(-1).right > height * 0.45) return null;
+  // A small leading currency glyph can confuse the reading of the whole amount.
+  if (main.length > 1 && raised(main[0]) && main[1].left - main[0].right < height * 0.4) main.shift();
+  return [
+    { left: main[0].left, right: main.at(-1).right, top: 0, bottom: clean.height },
+    { left: firstCent.left, right: lastCent.right, top: Math.min(firstCent.top, lastCent.top), bottom: Math.max(firstCent.bottom, lastCent.bottom) }
+  ];
+}
+
+function paddedImage(image, { left = 0, top = 0, right = image.width, bottom = image.height } = {}) {
+  const padded = document.createElement('canvas');
+  const border = 16;
+  const width = right - left;
+  const height = bottom - top;
+  const scale = height < 64 ? 2 : 1;
+  padded.width = width * scale + border * 2;
+  padded.height = height * scale + border * 2;
+  const ctx = padded.getContext('2d');
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, padded.width, padded.height);
+  ctx.drawImage(image, left, top, width, height, border, border, width * scale, height * scale);
+  return padded;
+}
+
+async function readPrice(session, frame) {
+  const bands = cleanFrame(frame);
+  const split = splitRaisedCents(bands);
+  if (split) {
+    const [main, cents] = split;
+    const whole = (await session.worker.recognize(paddedImage(clean, main))).data;
+    if (current !== session) return { value: null, multiple: false };
+    const centsImage = paddedImage(clean, cents);
+    const { PSM } = window.Tesseract;
+    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_WORD });
+    if (current !== session) return { value: null, multiple: false };
+    const fraction = (await session.worker.recognize(centsImage)).data;
+    if (current !== session) return { value: null, multiple: false };
+    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    const amount = scanPrice(whole.text);
+    const digits = fraction.text.trim();
+    if (whole.confidence >= 50 && fraction.confidence >= 55 && /^\d{2}$/.test(digits) &&
+        Number.isInteger(amount.value)) return { value: amount.value + Number(digits) / 100, multiple: false };
+    return { value: null, multiple: amount.multiple };
+  }
+  const { data } = await session.worker.recognize(frame);
+  const reading = scanPrice(data.text);
+  if (data.confidence >= 55 && reading.value !== null || reading.multiple || current !== session) return reading;
+  const fallback = (await session.worker.recognize(paddedImage(clean))).data;
+  const cleaned = scanPrice(fallback.text);
+  return { value: fallback.confidence >= 50 ? cleaned.value : null, multiple: cleaned.multiple };
+}
+
 function renderResult() {
   result.hidden = accepted === null;
   if (accepted === null) return;
-  $('detected').textContent = sourceAmount.format(accepted) + ' ' + source;
+  $('detected').textContent = (source === 'USD' ? money : sourceAmount).format(accepted) + ' ' + source;
   $('converted').textContent = rate === null ? 'Tasa no disponible' : '≈ ' +
     (source === 'COP' ? money.format(accepted / rate) + ' USD' : money.format(accepted * rate) + ' COP');
 }
@@ -114,10 +251,8 @@ async function scan(session) {
   let misses = 0;
   while (current === session) {
     if (video.readyState >= 2 && video.videoWidth) {
-      const { data } = await session.worker.recognize(captureGuide());
+      const { value: price, multiple } = await readPrice(session, captureGuide());
       if (current !== session) return;
-      const { value, multiple } = scanPrice(data.text);
-      const price = data.confidence >= 55 ? value : null;
       repeats = price === last ? repeats + 1 : 1;
       last = price;
       if (price !== null && repeats >= 2) {
