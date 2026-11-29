@@ -122,12 +122,38 @@
     }
 
     .live-row {
+      position: relative;
+      display: grid;
+      justify-items: center;
+      margin-block-start: clamp(12px, 2.2svh, 18px);
+    }
+    .rate-button {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 18px;
-      margin-block-start: clamp(12px, 2.2svh, 18px);
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      text-align: center;
+      cursor: pointer;
     }
+    .rate-button:disabled { cursor: default; }
+    .rate-details, .copy-feedback:not(:empty) {
+      position: absolute;
+      z-index: 2;
+      width: max-content;
+      max-width: 100%;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 7px 10px;
+      background: var(--ink);
+      color: var(--text);
+      font-size: 12px;
+      text-align: center;
+    }
+    .rate-details { top: calc(100% + 7px); margin: 0; }
 
     .pulse-dot {
       position: relative;
@@ -160,6 +186,7 @@
     }
 
     .result {
+      position: relative;
       display: grid;
       justify-items: center;
       align-content: center;
@@ -169,6 +196,13 @@
       font-variant-numeric: tabular-nums;
     }
     .result-source { color: var(--dim); font-size: 14px; overflow-wrap: anywhere; }
+    .result-topline {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      max-width: 100%;
+    }
     .result-line {
       display: flex;
       align-items: baseline;
@@ -189,6 +223,21 @@
       color: transparent;
     }
     .result-unit { font-size: clamp(15px, 4.2vw, 20px); color: var(--dim); }
+    .copy-button {
+      display: inline-grid;
+      place-items: center;
+      align-self: center;
+      flex: 0 0 28px;
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--card-border);
+      border-radius: 9px;
+      background: rgba(255,255,255,0.06);
+      color: var(--dim);
+      cursor: pointer;
+    }
+    .copy-button:hover, .copy-button:active { color: var(--usd); }
+    .copy-feedback { bottom: 100%; }
     .result-hint { color: var(--dim); font-size: 15px; }
     [hidden] { display: none !important; }
 
@@ -317,6 +366,9 @@
     @media (max-height: 600px) {
       .quick-table th, .quick-table td { padding-block: 3px; }
     }
+    @media (max-width: 360px) {
+      .result-value { font-size: clamp(22px, 8vw, 29px); }
+    }
     @media (prefers-reduced-motion: reduce) {
       input#amount, .convert-btn { transition: none; }
     }
@@ -329,13 +381,22 @@
 
   <main class="layout" aria-label="Convertidor COP y USD">
     <section class="card" aria-label="Conversión">
-      <div class="result" role="status" aria-atomic="true">
+      <div class="result" aria-live="polite">
         <span class="result-hint" id="resultHint">Ingresa cantidad</span>
-        <span class="result-source" id="resultSource" hidden></span>
+        <span class="result-topline" id="resultTopline" hidden>
+          <span class="result-source" id="resultSource"></span>
+          <button class="copy-button" id="copyResult" type="button" aria-label="Copiar resultado" title="Copiar resultado">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+              <path d="M16 4H6a2 2 0 0 0-2 2v10"></path>
+            </svg>
+          </button>
+        </span>
         <span class="result-line" id="resultLine" hidden>
           <span class="result-value" id="resultValue"></span>
           <span class="result-unit" id="resultUnit"></span>
         </span>
+        <span class="copy-feedback" id="copyFeedback" role="status"></span>
       </div>
 
       <button class="toggle-btn" id="directionBtn" type="button" aria-label="Invertir dirección de conversión">
@@ -345,13 +406,16 @@
 
       <form id="converter">
         <label class="field-label" for="amount">CANTIDAD</label>
-        <input type="text" id="amount" placeholder="0" inputmode="numeric" autocomplete="off" />
+        <input type="text" id="amount" placeholder="0" inputmode="decimal" autocomplete="off" />
         <button class="convert-btn" type="submit">Convertir</button>
       </form>
 
-      <div class="live-row">
-        <span class="pulse-dot stale" id="liveDot" aria-hidden="true"></span>
-        <span class="live-label" id="rateInfo" role="status">Cargando tasa…</span>
+      <div class="live-row" id="rateRow">
+        <button class="rate-button" id="rateToggle" type="button" aria-controls="rateDetails" aria-expanded="false" title="Ver fecha de la tasa" disabled>
+          <span class="pulse-dot stale" id="liveDot" aria-hidden="true"></span>
+          <span class="live-label" id="rateInfo" role="status">Cargando tasa…</span>
+        </button>
+        <p class="rate-details" id="rateDetails" role="status" hidden></p>
       </div>
     </section>
 
@@ -376,8 +440,12 @@
     const amountInput = byId('amount');
     const directionButton = byId('directionBtn');
     const directionLabel = directionButton.firstElementChild;
+    const rateToggle = byId('rateToggle');
+    const rateDetails = byId('rateDetails');
+    const copyFeedback = byId('copyFeedback');
     const whole = new Intl.NumberFormat('en-US');
     const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const rateDateFormat = new Intl.DateTimeFormat('es-PR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
     const draftKey = 'convertidor:draft';
     const rateKey = 'convertidor:rate';
     const rateRefreshInterval = 15 * 60 * 1000;
@@ -398,6 +466,8 @@
 
     const savedRate = readSaved('localStorage', rateKey);
     let rate = validRate(savedRate?.rate) ? savedRate.rate : null;
+    let rateDate = savedRate?.date ?? null;
+    let copyFeedbackTimer;
     let lastRateCheck = 0;
     let rateRequestPending = false;
     let rateUnavailable = false;
@@ -433,9 +503,19 @@
 
     function renderRate(stale, unavailable = false) {
       byId('liveDot').classList.toggle('stale', stale);
+      rateToggle.disabled = rate === null;
       byId('rateInfo').textContent = rate === null
         ? (unavailable ? 'Tasa no disponible' : 'Cargando tasa…')
         : `1 USD = ${money.format(rate)} COP${stale ? ' · Guardada' : ''}`;
+      const date = typeof rateDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rateDate)
+        ? new Date(rateDate + 'T00:00:00Z') : null;
+      const dateLabel = date && Number.isFinite(date.getTime()) ? rateDateFormat.format(date) : 'Fecha no disponible';
+      rateDetails.textContent = `${dateLabel} · ${stale ? 'Tasa guardada' : 'Tasa de referencia'}`;
+    }
+
+    function showRateDetails(show) {
+      rateDetails.hidden = !show;
+      rateToggle.setAttribute('aria-expanded', String(show));
     }
 
     function renderDirection() {
@@ -450,7 +530,7 @@
       const hasAmount = amountInput.value !== '';
       const ready = hasAmount && submitted !== null && rate !== null;
       byId('resultHint').hidden = ready;
-      byId('resultSource').hidden = !ready;
+      byId('resultTopline').hidden = !ready;
       byId('resultLine').hidden = !ready;
       if (!ready) {
         const waiting = rateUnavailable ? 'Tasa no disponible' : 'Esperando la tasa de cambio';
@@ -458,7 +538,8 @@
         return;
       }
       const usdFirst = direction === 'usdToCop';
-      byId('resultSource').textContent = `${whole.format(submitted)} ${usdFirst ? 'USD' : 'COP'} ≈`;
+      const source = (Number.isInteger(submitted) ? whole : money).format(submitted);
+      byId('resultSource').textContent = `${source} ${usdFirst ? 'USD' : 'COP'} ≈`;
       byId('resultValue').textContent = money.format(convertAmount(submitted, direction));
       byId('resultUnit').textContent = usdFirst ? 'COP' : 'USD';
     }
@@ -472,8 +553,9 @@
         const data = await response.json();
         if (!validRate(data.rate)) throw new Error('Tasa inválida');
         rate = data.rate;
+        rateDate = data.date ?? null;
         rateUnavailable = false;
-        save('localStorage', rateKey, { rate });
+        save('localStorage', rateKey, { rate, date: rateDate });
         renderRate(false);
       } catch {
         rateUnavailable = true;
@@ -491,29 +573,32 @@
     }
 
     amountInput.addEventListener('input', () => {
-      const raw = amountInput.value;
-      const cursor = amountInput.selectionStart;
-      const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-      const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-      if (formatted !== raw) {
-        const right = raw.slice(cursor).replace(/\D/g, '').length;
-        let position = formatted.length;
-        for (let remaining = right; position > 0 && remaining > 0;) {
-          if (/\d/.test(formatted[--position])) remaining--;
-        }
-        amountInput.value = formatted;
-        amountInput.setSelectionRange(position, position);
-      }
-      if (!formatted) {
+      if (!amountInput.value.trim()) {
+        amountInput.value = '';
         submitted = null;
         renderResult();
       }
       saveDraft();
     });
 
+    function normalizeAmount(value) {
+      const input = value.trim();
+      if (/^\d+$/.test(input)) return input;
+      // One or two digits after a separator are cents. Three digits form a thousands group.
+      if (/^\d*[.,]\d{1,2}$/.test(input)) return input.replace(',', '.');
+      if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(input)) return input.replace(/,/g, '');
+      if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(input)) return input.replace(/\./g, '').replace(',', '.');
+      return null;
+    }
+
     function convertInput() {
-      const amount = Number(amountInput.value.replace(/,/g, ''));
-      submitted = Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+      const normalized = normalizeAmount(amountInput.value);
+      const amount = Number(normalized);
+      const safeAmount = normalized?.includes('.') ? Number.isSafeInteger(Math.round(amount * 100)) : Number.isSafeInteger(amount);
+      submitted = safeAmount && amount > 0 ? amount : null;
+      if (submitted !== null) {
+        amountInput.value = (normalized.includes('.') ? money : whole).format(submitted);
+      }
       renderResult('Ingresa una cantidad válida');
       saveDraft();
     }
@@ -527,6 +612,27 @@
     byId('converter').addEventListener('submit', event => {
       event.preventDefault();
       convertInput();
+    });
+
+    byId('copyResult').addEventListener('click', async () => {
+      const result = [byId('resultValue').textContent, byId('resultUnit').textContent].join(' ');
+      let message;
+      try {
+        await navigator.clipboard.writeText(result);
+        message = 'Resultado copiado';
+      } catch {
+        message = 'No se pudo copiar';
+      }
+      clearTimeout(copyFeedbackTimer);
+      copyFeedback.textContent = message;
+      copyFeedbackTimer = setTimeout(() => { copyFeedback.textContent = ''; }, 1800);
+    });
+    rateToggle.addEventListener('click', () => showRateDetails(rateDetails.hidden));
+    document.addEventListener('click', event => {
+      if (!rateDetails.hidden && !byId('rateRow').contains(event.target)) showRateDetails(false);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !rateDetails.hidden) showRateDetails(false);
     });
 
     renderDirection();
