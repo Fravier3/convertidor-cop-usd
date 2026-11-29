@@ -416,7 +416,7 @@
 
     const guides = [
       { direction: 'usdToCop', rows: makeGuide('usdGuide', [20, 50, 100, 250, 500, 1000]) },
-      { direction: 'copToUsd', rows: makeGuide('copGuide', [5000, 10000, 40000, 100000, 500000, 1000000]) }
+      { direction: 'copToUsd', rows: makeGuide('copGuide', [5000, 20000, 40000, 100000, 500000, 1000000]) }
     ];
 
     function convertAmount(amount, mode) {
@@ -505,20 +505,22 @@
       saveDraft();
     });
 
+    function convertInput(emptyHint = 'Ingresa una cantidad válida') {
+      const amount = Number(amountInput.value.replace(/,/g, ''));
+      submitted = Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+      renderResult(amountInput.value ? 'Ingresa una cantidad válida' : emptyHint);
+      saveDraft();
+    }
+
     directionButton.addEventListener('click', () => {
       direction = direction === 'usdToCop' ? 'copToUsd' : 'usdToCop';
-      submitted = null;
       renderDirection();
-      renderResult('Pulsa Convertir');
-      saveDraft();
+      convertInput('Ingresa una cantidad');
     });
 
     byId('converter').addEventListener('submit', event => {
       event.preventDefault();
-      const amount = Number(amountInput.value.replace(/,/g, ''));
-      submitted = Number.isSafeInteger(amount) && amount > 0 ? amount : null;
-      renderResult('Ingresa una cantidad válida');
-      saveDraft();
+      convertInput();
     });
 
     renderDirection();
