@@ -71,10 +71,18 @@ function parsePrice(value) {
 }
 
 function scanPrice(text) {
+  // Printed labels often separate raised cents from the whole amount.
+  text = text.replace(/(\d[\d.,]*)\s*([⁰¹²³⁴⁵⁶⁷⁸⁹]{2})(?![⁰¹²³⁴⁵⁶⁷⁸⁹])/gu, (_, whole, cents) =>
+    whole + '.' + Array.from(cents, digit => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)).join(''));
+  const currentPrice = text.match(/\b(?:now|ahora|precio|oferta)\s*:?\s*(?:(?:US|COP)\s*)?\$?\s*(\d[\d.,]*)(?!\p{L})/iu);
+  if (currentPrice) {
+    const value = parsePrice(currentPrice[1].replace(/[.,]+$/, ''));
+    if (value !== null) return { value, multiple: false };
+  }
   // A currency marker identifies a price among product numbers and other text.
   const marked = Array.from(text.matchAll(/(?:US\s*\$|COP\s*\$?|\$)\s*(\d[\d.,]*)|(\d[\d.,]*)\s*(?:USD|COP)\b/gi),
     match => match[1] || match[2]);
-  const matches = marked.length ? marked : Array.from(text.matchAll(/(?:^|[^\p{L}\d])(\d[\d.,]*)(?!\p{L})/gu), match => match[1]);
+  const matches = marked.length ? marked : Array.from(text.matchAll(/(?:^|[^\p{L}\d.,])(\d[\d.,]*)(?![\p{L}\d.,])/gu), match => match[1]);
   const prices = new Set(matches.map(token => parsePrice(token.replace(/[.,]+$/, ''))).filter(price => price !== null));
   return { value: prices.size === 1 ? prices.values().next().value : null, multiple: prices.size > 1 };
 }
@@ -153,14 +161,16 @@ function cleanFrame(frame, contrast = 0.65) {
     let bottom = 0;
     for (let y = 0; y < height; y++) {
       const i = y * width + x;
-      const ink = (!line || y >= line.top - 2 && y < line.bottom + 2) && inkAt(i);
+      const ink = (!line || y >= line.top - Math.ceil((line.bottom - line.top) * 0.6) &&
+        y < line.bottom + 2) && inkAt(i);
       image.data.fill(ink ? 0 : 255, i * 4, i * 4 + 3);
       if (!ink) continue;
       count++;
       top = Math.min(top, y);
       bottom = y + 1;
     }
-    if (count < Math.max(4, height * 0.085)) continue;
+    const lineHeight = line ? line.bottom - line.top : height;
+    if (count < Math.max(4, Math.min(height * 0.085, lineHeight * 0.15))) continue;
     const last = bands.at(-1);
     if (last && x - last.right <= 2) {
       last.right = x + 1;
@@ -178,7 +188,7 @@ function splitRaisedCents(bands) {
   if (bands.length < 2) return null;
   const tall = bands.reduce((a, b) => a.bottom - a.top >= b.bottom - b.top ? a : b);
   const height = tall.bottom - tall.top;
-  if (height < clean.height * 0.2) return null;
+  if (height < clean.height * 0.1) return null;
   const raised = ({ top, bottom }) => {
     const ratio = (bottom - top) / height;
     return ratio >= 0.32 && ratio <= 0.73 && Math.abs(top - tall.top) <= height * 0.25 &&
@@ -210,7 +220,7 @@ function paddedImage(image, { left = 0, top = 0, right = image.width, bottom = i
   const border = 16;
   const width = right - left;
   const height = bottom - top;
-  const scale = height < 64 ? 2 : 1;
+  const scale = height < 64 ? Math.max(2, Math.ceil(72 / height)) : 1;
   padded.width = width * scale + border * 2;
   padded.height = height * scale + border * 2;
   const ctx = padded.getContext('2d');
@@ -222,6 +232,10 @@ function paddedImage(image, { left = 0, top = 0, right = image.width, bottom = i
 
 function ocrPrice(data) {
   const reading = scanPrice(data.text);
+  // An unrecognized raised glyph may be a cent digit. Do not silently drop it.
+  if (/\d[°º⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(data.text) && !/\d[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}/u.test(data.text)) {
+    return { value: null, multiple: false };
+  }
   const words = (data.blocks || []).flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines.flatMap(line => line.words)));
   for (const word of words) {
     const symbols = (word.symbols || []).filter(symbol => /\d/.test(symbol.text));
@@ -233,6 +247,23 @@ function ocrPrice(data) {
     if (cents.every(symbol => symbol.bbox.y1 - symbol.bbox.y0 < baseHeight * 0.8 && baseline - symbol.bbox.y1 > baseHeight * 0.15)) {
       const value = Number(whole.map(symbol => symbol.text).join('')) + Number(cents.map(symbol => symbol.text).join('')) / 100;
       return { value, multiple: false };
+    }
+  }
+  // OCR can put the raised cents into a separate word or even a separate line.
+  for (const word of words) {
+    const amount = scanPrice(word.text).value;
+    if (amount === null || amount !== reading.value || !Number.isInteger(amount)) continue;
+    const height = word.bbox.y1 - word.bbox.y0;
+    const raised = words.filter(other => {
+      if (!/^\d{2}$/.test(other.text.trim())) return false;
+      const box = other.bbox;
+      return box.x0 >= word.bbox.x1 - height * 0.08 &&
+        box.x0 - word.bbox.x1 < height * 0.5 &&
+        box.y1 - box.y0 >= height * 0.25 && box.y1 - box.y0 < height * 0.8 &&
+        word.bbox.y1 - box.y1 > height * 0.15 && Math.abs(box.y0 - word.bbox.y0) < height * 0.4;
+    });
+    if (raised.length === 1 && raised[0].confidence >= 55) {
+      return { value: amount + Number(raised[0].text.trim()) / 100, multiple: false };
     }
   }
   return reading;
@@ -247,23 +278,31 @@ async function readPrice(session, frame) {
     const [main, cents] = split;
     const whole = (await session.worker.recognize(paddedImage(clean, main))).data;
     if (current !== session) return { value: null, multiple: false };
-    const centsImage = paddedImage(clean, cents);
-    const { PSM } = window.Tesseract;
-    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_WORD, tessedit_char_whitelist: '0123456789' });
-    if (current !== session) return { value: null, multiple: false };
-    const fraction = (await session.worker.recognize(centsImage)).data;
-    if (current !== session) return { value: null, multiple: false };
-    // A second layout interpretation must agree before accepting raised cents.
-    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
-    if (current !== session) return { value: null, multiple: false };
-    const checkedFraction = (await session.worker.recognize(centsImage)).data;
-    if (current !== session) return { value: null, multiple: false };
-    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, tessedit_char_whitelist: '' });
     const amount = scanPrice(whole.text);
-    const digits = fraction.text.trim();
-    if (whole.confidence >= 50 && fraction.confidence >= 55 && checkedFraction.confidence >= 50 &&
-        checkedFraction.text.trim() === digits && /^\d{2}$/.test(digits) &&
-        Number.isInteger(amount.value)) return { value: amount.value + Number(digits) / 100, multiple: false };
+    const ratio = frame.width / clean.width;
+    const originalCents = {
+      left: Math.max(0, cents.left - 2) * ratio,
+      right: Math.min(clean.width, cents.right + 2) * ratio,
+      top: Math.max(0, cents.top - 2) * ratio,
+      bottom: Math.min(clean.height, cents.bottom + 2) * ratio
+    };
+    const { PSM } = window.Tesseract;
+    for (const image of [paddedImage(clean, cents), paddedImage(frame, originalCents)]) {
+      await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_WORD, tessedit_char_whitelist: '0123456789' });
+      if (current !== session) return { value: null, multiple: false };
+      const fraction = (await session.worker.recognize(image)).data;
+      if (current !== session) return { value: null, multiple: false };
+      await session.worker.setParameters({ tessedit_pageseg_mode: PSM.RAW_LINE });
+      const checkedFraction = (await session.worker.recognize(image)).data;
+      if (current !== session) return { value: null, multiple: false };
+      const digits = fraction.text.trim();
+      if (whole.confidence >= 50 && fraction.confidence >= 55 && checkedFraction.confidence >= 50 &&
+          checkedFraction.text.trim() === digits && /^\d{2}$/.test(digits) && Number.isInteger(amount.value)) {
+        await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, tessedit_char_whitelist: '' });
+        return { value: amount.value + Number(digits) / 100, multiple: false };
+      }
+    }
+    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, tessedit_char_whitelist: '' });
     return { value: null, multiple: amount.multiple };
   }
   const { data } = await session.worker.recognize(frame, {}, { text: true, blocks: true });
