@@ -172,6 +172,11 @@ function splitRaisedCents(bands) {
     return ratio >= 0.32 && ratio <= 0.73 && Math.abs(top - tall.top) <= height * 0.25 &&
       tall.bottom - bottom > height * 0.22;
   };
+  const centsStart = bands.findIndex((band, i) => i > 0 && band.left >= tall.right && raised(band));
+  if (centsStart < 0) return null;
+  const second = bands[centsStart + 1];
+  const end = second && raised(second) && second.left - bands[centsStart].right <= height * 0.35 ? centsStart + 2 : centsStart + 1;
+  bands = bands.slice(0, end);
   const lastCent = bands.at(-1);
   if (!raised(lastCent)) return null;
   const previous = bands.at(-2);
@@ -181,10 +186,28 @@ function splitRaisedCents(bands) {
   if (firstCent.left - main.at(-1).right > height * 0.45) return null;
   // A small leading currency glyph can confuse the reading of the whole amount.
   if (main.length > 1 && raised(main[0]) && main[1].left - main[0].right < height * 0.4) main.shift();
+  while (main.length > 1 && main[0].bottom - main[0].top < height * 0.75) main.shift();
   return [
     { left: main[0].left, right: main.at(-1).right, top: 0, bottom: clean.height },
     { left: firstCent.left, right: lastCent.right, top: Math.min(firstCent.top, lastCent.top), bottom: Math.max(firstCent.bottom, lastCent.bottom) }
   ];
+}
+
+const sceneCanvas = document.createElement('canvas');
+sceneCanvas.width = 32;
+sceneCanvas.height = 20;
+const sceneContext = sceneCanvas.getContext('2d', { willReadFrequently: true });
+
+function sceneSignature(frame) {
+  sceneContext.drawImage(frame, 0, 0, 32, 20);
+  const pixels = sceneContext.getImageData(0, 0, 32, 20).data;
+  const signature = Array.from({ length: 640 }, (_, i) => (pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2]) / 3);
+  const average = signature.reduce((sum, value) => sum + value, 0) / signature.length;
+  return signature.map(value => value - average);
+}
+
+function sceneChanged(before, after) {
+  return before.reduce((sum, value, i) => sum + Math.abs(value - after[i]), 0) / before.length > 10;
 }
 
 function paddedImage(image, { left = 0, top = 0, right = image.width, bottom = image.height } = {}) {
@@ -258,25 +281,31 @@ function stopSession(message = 'Cámara apagada. Puedes activarla de nuevo.') {
 async function scan(session) {
   let last = null;
   let repeats = 0;
-  let misses = 0;
+  let acceptedScene = null;
   while (current === session) {
     if (video.readyState >= 2 && video.videoWidth) {
-      const { value: price, multiple } = await readPrice(session, captureGuide());
+      const frame = captureGuide();
+      const scene = sceneSignature(frame);
+      if (acceptedScene && sceneChanged(acceptedScene, scene)) {
+        accepted = null;
+        acceptedScene = null;
+        last = null;
+        repeats = 0;
+        renderResult();
+        status('Mantén el precio dentro del recuadro.');
+      }
+      const { value: price, multiple } = await readPrice(session, frame);
       if (current !== session) return;
       repeats = price === last ? repeats + 1 : 1;
       last = price;
       if (price !== null && repeats >= 2) {
-        misses = 0;
-        if (accepted !== price) {
+        if (accepted === null) {
           accepted = price;
+          acceptedScene = scene;
           renderResult();
           status('Precio detectado. Apunta a otro para convertirlo.');
         }
       } else if (price !== accepted || price === null) {
-        if (++misses >= 2) {
-          accepted = null;
-          renderResult();
-        }
         if (accepted === null) status(multiple ? 'Acércate hasta que se vea un solo precio.' : 'Mantén el precio dentro del recuadro.');
       }
     }
