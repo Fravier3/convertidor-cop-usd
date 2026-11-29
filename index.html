@@ -405,13 +405,14 @@
       input#amount, .convert-btn, .clear-amount svg { transition: none; }
     }
   </style>
+  <link rel="stylesheet" href="./scan.css?v=1">
 </head>
 <body>
   <div class="bg-blob b1" aria-hidden="true"></div>
   <div class="bg-blob b2" aria-hidden="true"></div>
   <div class="bg-blob b3" aria-hidden="true"></div>
 
-  <main class="layout" aria-label="Convertidor COP y USD">
+  <main class="layout" id="convertPanel" role="tabpanel" aria-labelledby="convertTab" aria-label="Convertidor COP y USD">
     <section class="card" aria-label="Conversión">
       <div class="result" aria-live="polite">
         <span class="result-hint" id="resultHint">Ingresa cantidad</span>
@@ -473,6 +474,37 @@
     </section>
     <footer class="foot">Fran's Dev</footer>
   </main>
+  <section class="scan-panel" id="scanPanel" role="tabpanel" aria-labelledby="scanTab" hidden>
+    <div class="scan-content">
+      <h1>Scan</h1>
+    <button class="camera-direction" id="direction" type="button">COP → USD <span aria-hidden="true">⇄</span></button>
+
+    <div class="view" id="view">
+      <video id="video" muted playsinline aria-label="Vista de la cámara"></video>
+      <div class="guide" id="guide" aria-hidden="true"></div>
+      <p class="camera-result" id="result" role="status" hidden>
+        <span id="detected"></span>
+        <strong id="converted"></strong>
+      </p>
+    </div>
+    <p class="status" id="status" role="status">Apunta el recuadro a un solo precio.</p>
+    <div class="camera-actions">
+      <button class="camera-action" id="start" type="button">Activar cámara</button>
+      <button class="camera-direction reset" id="reset" type="button" disabled>Reset</button>
+    </div>
+    <p class="rate" id="rate" role="status">Cargando tasa…</p>
+    <p class="privacy">La lectura se hace en tu dispositivo.</p>
+    </div>
+  </section>
+  <nav class="section-switch" role="tablist" aria-label="Secciones">
+    <span class="switch-highlight" aria-hidden="true"></span>
+    <button id="convertTab" type="button" role="tab" aria-selected="true" aria-controls="convertPanel">
+      <span aria-hidden="true">⇄</span> Convertir
+    </button>
+    <button id="scanTab" type="button" role="tab" aria-selected="false" aria-controls="scanPanel" tabindex="-1">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 12h10"/></svg> Scan
+    </button>
+  </nav>
 
   <script>
     const byId = id => document.getElementById(id);
@@ -700,6 +732,42 @@
   </script>
 
   <script>
+    const scanPanel = byId('scanPanel');
+    const convertPanel = byId('convertPanel');
+    const sectionSwitch = document.querySelector('.section-switch');
+    let scanModuleLoaded = false;
+
+    function selectSection(scan) {
+      document.dispatchEvent(new CustomEvent('scan-section', { detail: { active: scan } }));
+      scanPanel.hidden = !scan;
+      convertPanel.hidden = scan;
+      sectionSwitch.classList.toggle('scan-active', scan);
+      for (const [id, selected] of [['convertTab', !scan], ['scanTab', scan]]) {
+        byId(id).setAttribute('aria-selected', String(selected));
+        byId(id).tabIndex = selected ? 0 : -1;
+      }
+      if (scan && !scanModuleLoaded) {
+        scanModuleLoaded = true;
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.src = './scan.js?v=1';
+        script.onerror = () => {
+          scanModuleLoaded = false;
+          byId('status').textContent = 'No se pudo cargar Scan. Vuelve a tocar la pestaña para reintentar.';
+        };
+        document.head.append(script);
+      }
+    }
+    byId('convertTab').addEventListener('click', () => selectSection(false));
+    byId('scanTab').addEventListener('click', () => selectSection(true));
+    sectionSwitch.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const scan = event.key === 'End' || (event.key !== 'Home' && byId('convertTab').getAttribute('aria-selected') === 'true');
+      selectSection(scan);
+      byId(scan ? 'scanTab' : 'convertTab').focus();
+    });
+
     if ('serviceWorker' in navigator) {
       const worker = navigator.serviceWorker;
       const revision = document.querySelector('meta[name="app-revision"]').content;
@@ -709,7 +777,7 @@
       let reloading = false;
 
       function applyUpdate() {
-        if (!awaitingReload || reloading || document.hidden || document.activeElement === amountInput) return;
+        if (!awaitingReload || reloading || document.hidden || document.activeElement === amountInput || !scanPanel.hidden) return;
         reloading = true;
         location.reload();
       }
