@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120f1f">
+  <meta name="robots" content="noindex">
+  <title>USD-COP · Prueba de cámara</title>
+  <link rel="icon" href="../icon-v2-192.png">
+  <link rel="stylesheet" href="./camera.css">
+  <script src="./camera.js" defer></script>
+</head>
+<body>
+  <main>
+    <a class="return" href="../">‹ USD-COP</a>
+    <header>
+      <span class="preview">Versión de prueba</span>
+      <h1>Convierte con la cámara</h1>
+    </header>
+    <button class="direction" id="direction" type="button">COP → USD <span aria-hidden="true">⇄</span></button>
+
+    <div class="view" id="view">
+      <video id="video" muted playsinline aria-label="Vista de la cámara"></video>
+      <div class="guide" id="guide" aria-hidden="true"></div>
+      <p class="result" id="result" role="status" hidden>
+        <span id="detected"></span>
+        <strong id="converted"></strong>
+      </p>
+    </div>
+    <p class="status" id="status" role="status">Apunta el recuadro a un solo precio.</p>
+    <button class="action" id="start" type="button">Activar cámara</button>
+    <p class="rate" id="rate" role="status">Cargando tasa…</p>
+    <p class="privacy">La lectura se hace en tu dispositivo.</p>
+  </main>
+</body>
+</html>

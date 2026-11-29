@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+  --ink: #120f1f;
+  --surface: #211b32;
+  --text: #f7f5ff;
+  --muted: #c3bde0;
+  --accent: #75f0e2;
+  font-family: system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100svh;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 15% 0, #382774, transparent 55%), var(--ink);
+  color: var(--text);
+}
+main { width: min(100%, 440px); margin: 0 auto; }
+header { margin: 16px 0; }
+.return { color: var(--muted); text-decoration: none; font-weight: 650; }
+.preview { font-size: 12px; font-weight: 650; color: var(--accent); }
+h1 { font-size: clamp(24px, 6.8vw, 32px); margin: 3px 0 0; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.direction, .action {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #ffffff28;
+  border-radius: 13px;
+  font-weight: 700;
+}
+.direction { background: var(--surface); margin-bottom: 11px; }
+.direction span { margin-inline-start: 7px; color: var(--accent); }
+.view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(220px, 42svh, 385px);
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #ffffff26;
+  border-radius: 20px;
+  background: #100d1c;
+}
+video { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.guide {
+  position: absolute;
+  left: 10%;
+  top: 37%;
+  width: 80%;
+  height: 26%;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 0 0 90vw #07051150;
+}
+.result {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #120f1ff2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.result span { display: block; color: var(--muted); font-size: 13px; }
+.result strong { font-size: clamp(19px, 6vw, 28px); color: var(--accent); }
+.status { color: var(--muted); text-align: center; font-size: 14px; min-height: 2.4em; margin: 11px 0 4px; }
+.action { background: linear-gradient(115deg, #6242ce, #176f83); }
+.rate, .privacy { text-align: center; color: var(--muted); font-size: 12px; margin: 9px 0 0; }
+[hidden] { display: none !important; }
