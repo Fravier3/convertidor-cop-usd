@@ -253,10 +253,16 @@ async function readPrice(session, frame) {
     if (current !== session) return { value: null, multiple: false };
     const fraction = (await session.worker.recognize(centsImage)).data;
     if (current !== session) return { value: null, multiple: false };
+    // A second layout interpretation must agree before accepting raised cents.
+    await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+    if (current !== session) return { value: null, multiple: false };
+    const checkedFraction = (await session.worker.recognize(centsImage)).data;
+    if (current !== session) return { value: null, multiple: false };
     await session.worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, tessedit_char_whitelist: '' });
     const amount = scanPrice(whole.text);
     const digits = fraction.text.trim();
-    if (whole.confidence >= 50 && fraction.confidence >= 55 && /^\d{2}$/.test(digits) &&
+    if (whole.confidence >= 50 && fraction.confidence >= 55 && checkedFraction.confidence >= 50 &&
+        checkedFraction.text.trim() === digits && /^\d{2}$/.test(digits) &&
         Number.isInteger(amount.value)) return { value: amount.value + Number(digits) / 100, multiple: false };
     return { value: null, multiple: amount.multiple };
   }
@@ -338,6 +344,12 @@ async function openCamera() {
       return;
     }
     session.stream = stream;
+    const cameraTrack = stream.getVideoTracks()[0];
+    const focusModes = cameraTrack?.getCapabilities?.().focusMode;
+    if (focusModes?.includes('continuous')) {
+      await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      if (current !== session) return;
+    }
     for (const track of stream.getVideoTracks()) {
       track.addEventListener('ended', () => {
         if (current === session) stopSession('Se interrumpió la cámara. Vuelve a activarla.');
