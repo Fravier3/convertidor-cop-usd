@@ -533,7 +533,7 @@
 
     const saved = readSaved('sessionStorage', draftKey);
     let direction = saved?.direction === 'usdToCop' ? 'usdToCop' : 'copToUsd';
-    amountInput.value = typeof saved?.amount === 'string' ? saved.amount : '';
+    amountInput.value = typeof saved?.amount === 'string' ? formatTyping(saved.amount, saved.amount.length).value : '';
     clearAmountButton.hidden = amountInput.value === '';
     let submitted = amountInput.value !== '' && saved?.submitted > 0 ? saved.submitted : null;
 
@@ -655,7 +655,84 @@
       saveDraft();
     }
 
-    amountInput.addEventListener('input', updateAmountField);
+    // Live formatting: commas every three digits, "." for cents (max 2).
+    // A typed "," becomes the decimal point, since thousands commas are added automatically.
+    function formatTyping(value, caret, pasted = false) {
+      if (pasted) {
+        const normalized = normalizeAmount(value);
+        if (normalized !== null) { value = normalized; caret = value.length; }
+      }
+      const chars = [];
+      let before = 0;
+      let hasDot = false;
+      for (let i = 0; i < value.length; i++) {
+        const char = value[i];
+        let keep = null;
+        if (/\d/.test(char)) keep = char;
+        else if (char === '.' && !hasDot) { keep = '.'; hasDot = true; }
+        if (keep === null) continue;
+        chars.push(keep);
+        if (i < caret) before++;
+      }
+      let dot = chars.indexOf('.');
+      let intPart = dot === -1 ? chars : chars.slice(0, dot);
+      let decPart = dot === -1 ? [] : chars.slice(dot + 1);
+      // Drop leading zeros ("007" → "7"), keeping a single 0 before the decimal point.
+      let zeros = 0;
+      while (zeros < intPart.length - 1 && intPart[zeros] === '0') zeros++;
+      if (zeros) { intPart = intPart.slice(zeros); before = Math.max(0, before - zeros); }
+      if (dot !== -1 && intPart.length === 0) { intPart = ['0']; before++; }
+      if (intPart.length > 15) { before -= Math.min(before, intPart.length - 15); intPart = intPart.slice(0, 15); }
+      const kept = intPart.length + (dot !== -1 ? 1 : 0);
+      if (decPart.length > 2) decPart = decPart.slice(0, 2);
+      before = Math.min(before, kept + decPart.length);
+      const grouped = intPart.join('').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      const formatted = grouped + (dot !== -1 ? '.' + decPart.join('') : '');
+      let position = 0;
+      for (let counted = 0; position < formatted.length && counted < before; position++) {
+        if (formatted[position] !== ',') counted++;
+      }
+      return { value: formatted, caret: position };
+    }
+
+    function applyTyping(pasted = false) {
+      const caret = amountInput.selectionStart ?? amountInput.value.length;
+      const next = formatTyping(amountInput.value, caret, pasted);
+      if (next.value !== amountInput.value) amountInput.value = next.value;
+      if (document.activeElement === amountInput) amountInput.setSelectionRange(next.caret, next.caret);
+    }
+
+    amountInput.addEventListener('beforeinput', event => {
+      const start = amountInput.selectionStart;
+      const end = amountInput.selectionEnd;
+      if (start === null || start !== end) return;
+      const value = amountInput.value;
+      // Deleting next to an auto comma removes the digit beyond it instead.
+      if (event.inputType === 'deleteContentBackward' && value[start - 1] === ',') {
+        event.preventDefault();
+        amountInput.value = value.slice(0, start - 2) + value.slice(start);
+        amountInput.setSelectionRange(start - 2, start - 2);
+        applyTyping();
+        updateAmountField();
+      } else if (event.inputType === 'deleteContentForward' && value[start] === ',') {
+        event.preventDefault();
+        amountInput.value = value.slice(0, start + 1) + value.slice(start + 2);
+        amountInput.setSelectionRange(start + 1, start + 1);
+        applyTyping();
+        updateAmountField();
+      } else if (event.inputType === 'insertText' && event.data === ',') {
+        event.preventDefault();
+        amountInput.value = value.slice(0, start) + '.' + value.slice(end);
+        amountInput.setSelectionRange(start + 1, start + 1);
+        applyTyping();
+        updateAmountField();
+      }
+    });
+
+    amountInput.addEventListener('input', event => {
+      applyTyping(event.inputType === 'insertFromPaste' || event.inputType === 'insertReplacementText');
+      updateAmountField();
+    });
     clearAmountButton.addEventListener('click', () => {
       amountInput.value = '';
       updateAmountField();
@@ -673,7 +750,7 @@
     }
 
     function convertInput() {
-      const normalized = normalizeAmount(amountInput.value);
+      const normalized = normalizeAmount(amountInput.value.replace(/\.$/, ''));
       const amount = Number(normalized);
       const safeAmount = normalized?.includes('.') ? Number.isSafeInteger(Math.round(amount * 100)) : Number.isSafeInteger(amount);
       submitted = safeAmount && amount > 0 ? amount : null;
