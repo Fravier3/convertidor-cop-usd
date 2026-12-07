@@ -450,7 +450,7 @@ async function scan(session) {
   let last = null;
   let repeats = 0;
   while (current === session) {
-    if (video.readyState >= 2 && video.videoWidth) {
+    if (video.readyState >= 2 && video.videoWidth && video.videoHeight && video.clientWidth && video.clientHeight && !document.hidden) {
       const revision = session.revision;
       const { value: price, multiple } = await readPrice(session, captureGuide());
       if (current !== session) return;
