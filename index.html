@@ -730,6 +730,13 @@
     });
 
     amountInput.addEventListener('input', event => {
+      const value = amountInput.value;
+      // Complete a Colombian thousands group before limiting cents to two digits.
+      if (direction === 'copToUsd' && event.inputType === 'insertText' &&
+          amountInput.selectionStart === value.length &&
+          /^[1-9]\d{0,2}(?:,\d{3})*\.\d{3}$/.test(value)) {
+        amountInput.value = value.replace('.', ',');
+      }
       applyTyping(event.inputType === 'insertFromPaste' || event.inputType === 'insertReplacementText');
       updateAmountField();
     });
