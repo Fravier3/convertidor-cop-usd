@@ -477,10 +477,22 @@ body {
       font: 700 clamp(1.25rem, 6vw, 1.6rem) var(--font); color: white; text-align: center; scroll-margin-block: 110px;
     }
     .exchange button { cursor: pointer; border: 0; min-height: 44px; color: var(--usd); font: 700 .84rem var(--font); background: transparent; }
+    .quote-direction { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 10px 0 6px; }
+    .quote-direction label { margin: 0; }
+    .quote-direction button {
+      display: flex; align-items: center; gap: 8px; white-space: nowrap;
+      background: #302947; border: 1px solid #75f0e24d; border-radius: 14px; padding: 0 12px;
+    }
+    .quote-direction button:active { background: #494067; }
+    .quote-direction svg { flex: none; }
+    .quote-direction .reversed svg { transform: rotate(180deg); }
+    @media (prefers-reduced-motion: no-preference) {
+      .quote-direction svg { transition: transform .25s ease; }
+    }
     .quote-field button { flex: 0 0 44px; border-radius: 11px; background: #302947; font-size: 1.5rem; }
     .quote-field button:active { background: #494067; }
     .quote-field b { color: var(--usd); padding: 0 12px; }
-    #cashUSD { text-align: left; padding-left: 12px; }
+    #cashAmount { text-align: left; padding-left: 12px; }
     .exchange #reference {
       display: block; margin-top: 9px; font-size: clamp(.8rem, 3.6cqi, .9rem);
       color: var(--usd); font-weight: 600; text-align: center; text-wrap: balance;
@@ -574,10 +586,16 @@ body {
   <section class="exchange" id="exchangePanel" role="tabpanel" aria-labelledby="exchangeTab" hidden>
     <div>
       <h1>Casa de cambio</h1>
-      <label for="cashUSD">Dólares que entregas</label>
+      <div class="quote-direction">
+        <label id="cashLabel" for="cashAmount">Dólares que entregas</label>
+        <button type="button" id="swapQuote">
+          <span id="quotePair">USD → COP</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18l-4-4M21 17H3l4 4"/></svg>
+        </button>
+      </div>
       <div class="quote-field">
-        <input id="cashUSD" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next">
-        <b>USD</b>
+        <input id="cashAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next">
+        <b id="cashUnit">USD</b>
       </div>
       <label for="offer">Pesos por cada dólar (COP)</label>
       <div class="quote-field">
@@ -589,8 +607,8 @@ body {
       <div class="quote-meta"><small id="modeLabel"></small><button id="resetOffer">Usar referencia</button></div>
     </div>
     <div class="receipt" role="status" aria-atomic="true">
-      <b>Recibes en COP</b>
-      <strong id="cashCOP">—</strong>
+      <b id="receiveLabel">Recibes en COP</b>
+      <strong id="cashResult">—</strong>
       <small id="difference"></small>
     </div>
   </section>
@@ -697,10 +715,21 @@ body {
       }
     }
 
-    const cash = byId('cashUSD');
+    const cash = byId('cashAmount');
     const offer = byId('offer');
     const quoteKey = 'convertidor:exchange';
     const quote = readSaved('sessionStorage', quoteKey);
+    let payingCOP = quote?.payingCOP === true;
+    function showQuoteDirection() {
+      const pair = payingCOP ? 'COP → USD' : 'USD → COP';
+      byId('quotePair').textContent = pair;
+      byId('swapQuote').classList.toggle('reversed', payingCOP);
+      byId('swapQuote').setAttribute('aria-label', pair + '. Invertir monedas');
+      byId('cashLabel').textContent = payingCOP ? 'Pesos que entregas' : 'Dólares que entregas';
+      byId('cashUnit').textContent = payingCOP ? 'COP' : 'USD';
+      byId('receiveLabel').textContent = payingCOP ? 'Recibes en USD' : 'Recibes en COP';
+    }
+    showQuoteDirection();
     cash.value = formatTyping(quote?.amount || '', 0, true).value;
     // A previous visit's offer must never replace the current reference.
     let manual = false;
@@ -723,15 +752,17 @@ body {
       byId('resetOffer').disabled = !rate || !manual;
       byId('resetOffer').style.visibility = rate && manual ? 'visible' : 'hidden';
       const ready = validRate(amount) && validRate(price);
-      const total = ready ? Math.round(amount * price * 100) : 0;
-      const delta = rate ? total - Math.round(amount * rate * 100) : 0;
-      byId('cashCOP').textContent = ready ? money.format(total / 100) : '—';
+      // Both prices are always expressed as COP per USD.
+      const centsAt = price => Math.round((payingCOP ? amount / price : amount * price) * 100);
+      const total = ready ? centsAt(price) : 0;
+      const delta = ready && rate ? total - centsAt(rate) : 0;
+      byId('cashResult').textContent = ready ? money.format(total / 100) : '—';
       byId('difference').textContent = !validRate(price) ? 'Ingresa una tasa mayor que cero'
-        : !validRate(amount) ? 'Ingresa el monto en USD'
+        : !validRate(amount) ? 'Ingresa el monto en ' + (payingCOP ? 'COP' : 'USD')
         : !rate ? 'Sin referencia para comparar'
         : !manual ? 'Con la tasa de referencia'
         : !delta ? 'Igual que con la referencia'
-        : money.format(Math.abs(delta) / 100) + ' COP ' + (delta > 0 ? 'más' : 'menos') + ' que con la referencia';
+        : money.format(Math.abs(delta) / 100) + (payingCOP ? ' USD ' : ' COP ') + (delta > 0 ? 'más' : 'menos') + ' que con la referencia';
     }
 
     function setReference() {
@@ -739,10 +770,15 @@ body {
       renderQuote();
     }
     function saveQuote() {
-      save('sessionStorage', quoteKey, { amount: cash.value });
+      save('sessionStorage', quoteKey, { amount: cash.value, payingCOP });
       renderQuote();
     }
-    bindAmount(cash, () => false, saveQuote);
+    byId('swapQuote').addEventListener('click', () => {
+      payingCOP = !payingCOP;
+      showQuoteDirection();
+      saveQuote();
+    });
+    bindAmount(cash, () => payingCOP, saveQuote);
     bindAmount(offer, () => true, () => { manual = true; saveQuote(); }, 6);
     for (const field of [cash, offer]) {
       field.addEventListener('focus', () => field.select());
