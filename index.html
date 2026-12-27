@@ -461,6 +461,16 @@ body {
       .section-switch button { font-size: 12px; padding: 0; gap: 3px; }
       .section-switch button > span { font-size: 17px; }
     }
+    #exchangePanel {
+      position: relative; width: 100%; min-width: 0;
+      display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 14px;
+    }
+    .exchange-help {
+      width: min(100%, 440px); margin: 0; padding: 0 6px;
+      color: #fff; font-size: clamp(.84rem, .78rem + .3vw, .93rem);
+      font-weight: 500; line-height: 1.5; text-align: center; text-wrap: balance;
+      text-shadow: 0 1px 4px #120f1f;
+    }
     .exchange {
       position: relative; width: min(100%, 460px); min-width: 0; container-type: inline-size;
       background: #1c172ef5; border: 1px solid #ffffff30; border-radius: 26px;
@@ -583,34 +593,37 @@ body {
     </section>
     <footer class="foot">Fran's Dev</footer>
   </main>
-  <section class="exchange" id="exchangePanel" role="tabpanel" aria-labelledby="exchangeTab" hidden>
-    <div>
-      <h1>Casa de cambio</h1>
-      <div class="quote-direction">
-        <label id="cashLabel" for="cashAmount">Dólares que entregas</label>
-        <button type="button" id="swapQuote">
-          <span id="quotePair">USD → COP</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18l-4-4M21 17H3l4 4"/></svg>
-        </button>
+  <section id="exchangePanel" role="tabpanel" aria-labelledby="exchangeTab" aria-describedby="exchangeHelp" hidden>
+    <div class="exchange">
+      <div>
+        <h1>Casa de cambio</h1>
+        <div class="quote-direction">
+          <label id="cashLabel" for="cashAmount">Dólares que entregas</label>
+          <button type="button" id="swapQuote">
+            <span id="quotePair">USD → COP</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18l-4-4M21 17H3l4 4"/></svg>
+          </button>
+        </div>
+        <div class="quote-field">
+          <input id="cashAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next">
+          <b id="cashUnit">USD</b>
+        </div>
+        <label for="offer">Pesos por cada dólar (COP)</label>
+        <div class="quote-field">
+          <button id="minus" aria-label="Restar un peso">−</button>
+          <input id="offer" aria-describedby="reference" inputmode="decimal" placeholder="Escribe la tasa" autocomplete="off" enterkeyhint="done">
+          <button id="plus" aria-label="Sumar un peso">+</button>
+        </div>
+        <small id="reference"></small>
+        <div class="quote-meta"><small id="modeLabel"></small><button id="resetOffer">Usar referencia</button></div>
       </div>
-      <div class="quote-field">
-        <input id="cashAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next">
-        <b id="cashUnit">USD</b>
+      <div class="receipt" role="status" aria-atomic="true">
+        <b id="receiveLabel">Recibes en COP</b>
+        <strong id="cashResult">—</strong>
+        <small id="difference"></small>
       </div>
-      <label for="offer">Pesos por cada dólar (COP)</label>
-      <div class="quote-field">
-        <button id="minus" aria-label="Restar un peso">−</button>
-        <input id="offer" aria-describedby="reference" inputmode="decimal" placeholder="Escribe la tasa" autocomplete="off" enterkeyhint="done">
-        <button id="plus" aria-label="Sumar un peso">+</button>
-      </div>
-      <small id="reference"></small>
-      <div class="quote-meta"><small id="modeLabel"></small><button id="resetOffer">Usar referencia</button></div>
     </div>
-    <div class="receipt" role="status" aria-atomic="true">
-      <b id="receiveLabel">Recibes en COP</b>
-      <strong id="cashResult">—</strong>
-      <small id="difference"></small>
-    </div>
+    <p class="exchange-help" id="exchangeHelp">Ajusta la tasa que te ofrece la casa de cambio para calcular cuánto recibirás en pesos o dólares.</p>
   </section>
   <section class="scan-panel" id="scanPanel" role="tabpanel" aria-labelledby="scanTab" hidden>
     <div class="scan-content">
