@@ -4,6 +4,7 @@
 - Objetivo: conversión manual y lectura de precios en COP/USD, sin registro.
 - Stack: sitio estático, OCR independiente y service worker para la página de conversión.
 - Hecho: la entrada manual COP reconoce grupos colombianos completos al escribir, por ejemplo `50.000`. Se conservan los centavos USD, el pegado y la conversión inversa.
+- Hecho: barra Convertir, Escanear, Cambio. Los dos campos de Cambio comparten el formato de miles de Convertir. Pruebas de escritura simulada con 2,500.35 USD, 35,240,946 COP y 3,850.50 COP, pegado, restauración y cálculo.
 - Hecho: Cambio en index.html con tasa manual de sesión, referencia de Frankfurter, diferencia en COP y restauración. Sin comisiones adicionales.
 - Decisiones tomadas: conservar Convertir y Scan independientes. Diseño adaptable siguiendo https://github.com/GoogleChrome/modern-web-guidance (clamp y unidades de contenedor).
 - Pruebas de lógica con DOM simulado: 100 USD a 3.850,50, formatos alternos, ajustes, tasa cero, comparación, inversa, restauración y recuperación del borrador tras cargar la versión previa y volver. Pendiente validar interfaz móvil y recarga real sin conexión.

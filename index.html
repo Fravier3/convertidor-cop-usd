@@ -451,13 +451,13 @@
   box-shadow: 0 3px 16px #6956e64d;
   transition: transform .38s cubic-bezier(.34,1.35,.64,1);
 }
-.exchange-active .switch-highlight { transform: translateX(100%); }
+.scan-active .switch-highlight { transform: translateX(100%); }
 body {
   padding-bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px);
 }
 
-    .scan-active .switch-highlight { transform: translateX(200%); }
-    @media(max-width: 374px) {
+    .exchange-active .switch-highlight { transform: translateX(200%); }
+    @media(max-width: 400px) {
       .section-switch button { font-size: 12px; padding: 0; gap: 3px; }
       .section-switch button > span { font-size: 17px; }
     }
@@ -466,6 +466,7 @@ body {
       background: #1c172ef5; border: 1px solid #ffffff30; border-radius: 26px;
       box-shadow: 0 18px 52px #09041b55; padding: clamp(16px, 5vw, 26px);
     }
+    @container (max-width: 300px) { .quote-field #offer { font-size: 1rem; } }
     .exchange h1 { font-size: 1.32rem; margin: 0 0 6px; }
     .exchange small { color: var(--dim); line-height: 1.55; }
     .exchange label { display: block; font-size: .88rem; font-weight: 700; margin: 20px 0 8px; }
@@ -591,7 +592,7 @@ body {
   </section>
   <section class="scan-panel" id="scanPanel" role="tabpanel" aria-labelledby="scanTab" hidden>
     <div class="scan-content">
-      <h1>Scan</h1>
+      <h1>Escanear</h1>
     <button class="camera-direction" id="direction" type="button">COP → USD <span aria-hidden="true">⇄</span></button>
 
     <div class="view" id="view">
@@ -616,11 +617,11 @@ body {
     <button id="convertTab" type="button" role="tab" aria-selected="true" aria-controls="convertPanel">
       <span aria-hidden="true">⇄</span> Convertir
     </button>
+    <button id="scanTab" type="button" role="tab" aria-selected="false" aria-controls="scanPanel" tabindex="-1">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 12h10"/></svg> Escanear
+    </button>
     <button id="exchangeTab" type="button" role="tab" aria-selected="false" aria-controls="exchangePanel" tabindex="-1">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7h5m6 0h9M2 17h10m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg> Cambio
-    </button>
-    <button id="scanTab" type="button" role="tab" aria-selected="false" aria-controls="scanPanel" tabindex="-1">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 12h10"/></svg> Scan
     </button>
   </nav>
 
@@ -696,9 +697,9 @@ body {
     const offer = byId('offer');
     const quoteKey = 'convertidor:exchange';
     const quote = readSaved('sessionStorage', quoteKey);
-    cash.value = quote?.amount || '';
+    cash.value = formatTyping(quote?.amount || '', 0, true).value;
     let manual = typeof quote?.offer === 'string';
-    if (manual) offer.value = quote.offer;
+    if (manual) offer.value = formatTyping(quote.offer, 0, true, 6).value;
     const pesos = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 
     function parseCash(text, decimals) {
@@ -737,8 +738,8 @@ body {
       save('sessionStorage', quoteKey, { amount: cash.value, offer: manual ? offer.value : null });
       renderQuote();
     }
-    cash.addEventListener('input', saveQuote);
-    offer.addEventListener('input', () => { manual = true; saveQuote(); });
+    bindAmount(cash, () => false, saveQuote);
+    bindAmount(offer, () => true, () => { manual = true; saveQuote(); }, 6);
     for (const field of [cash, offer]) {
       field.addEventListener('focus', () => field.select());
       field.addEventListener('keydown', event => {
@@ -845,7 +846,7 @@ body {
 
     // Live formatting: commas every three digits, "." for cents (max 2).
     // A typed "," becomes the decimal point, since thousands commas are added automatically.
-    function formatTyping(value, caret, pasted = false) {
+    function formatTyping(value, caret, pasted = false, decimals = 2) {
       if (pasted) {
         const normalized = normalizeAmount(value);
         if (normalized !== null) { value = normalized; caret = value.length; }
@@ -872,7 +873,7 @@ body {
       if (dot !== -1 && intPart.length === 0) { intPart = ['0']; before++; }
       if (intPart.length > 15) { before -= Math.min(before, intPart.length - 15); intPart = intPart.slice(0, 15); }
       const kept = intPart.length + (dot !== -1 ? 1 : 0);
-      if (decPart.length > 2) decPart = decPart.slice(0, 2);
+      if (decPart.length > decimals) decPart = decPart.slice(0, decimals);
       before = Math.min(before, kept + decPart.length);
       const grouped = intPart.join('').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
       const formatted = grouped + (dot !== -1 ? '.' + decPart.join('') : '');
@@ -883,51 +884,54 @@ body {
       return { value: formatted, caret: position };
     }
 
-    function applyTyping(pasted = false) {
-      const caret = amountInput.selectionStart ?? amountInput.value.length;
-      const next = formatTyping(amountInput.value, caret, pasted);
-      if (next.value !== amountInput.value) amountInput.value = next.value;
-      if (document.activeElement === amountInput) amountInput.setSelectionRange(next.caret, next.caret);
+    function bindAmount(field, isPeso, onChange, decimals = 2) {
+      function applyTyping(pasted = false) {
+        const caret = field.selectionStart ?? field.value.length;
+        const next = formatTyping(field.value, caret, pasted, decimals);
+        if (next.value !== field.value) field.value = next.value;
+        if (document.activeElement === field) field.setSelectionRange(next.caret, next.caret);
+      }
+
+      field.addEventListener('beforeinput', event => {
+        const start = field.selectionStart;
+        const end = field.selectionEnd;
+        if (start === null || start !== end) return;
+        const value = field.value;
+        // Deleting next to an auto comma removes the digit beyond it instead.
+        if (event.inputType === 'deleteContentBackward' && value[start - 1] === ',') {
+          event.preventDefault();
+          field.value = value.slice(0, start - 2) + value.slice(start);
+          field.setSelectionRange(start - 2, start - 2);
+          applyTyping();
+          onChange();
+        } else if (event.inputType === 'deleteContentForward' && value[start] === ',') {
+          event.preventDefault();
+          field.value = value.slice(0, start + 1) + value.slice(start + 2);
+          field.setSelectionRange(start + 1, start + 1);
+          applyTyping();
+          onChange();
+        } else if (event.inputType === 'insertText' && event.data === ',') {
+          event.preventDefault();
+          field.value = value.slice(0, start) + '.' + value.slice(end);
+          field.setSelectionRange(start + 1, start + 1);
+          applyTyping();
+          onChange();
+        }
+      });
+
+      field.addEventListener('input', event => {
+        const value = field.value;
+        // Complete a Colombian thousands group before limiting cents to two digits.
+        if (isPeso() && event.inputType === 'insertText' &&
+            field.selectionStart === value.length &&
+            /^[1-9]\d{0,2}(?:,\d{3})*\.\d{3}$/.test(value)) {
+          field.value = value.replace('.', ',');
+        }
+        applyTyping(event.inputType === 'insertFromPaste' || event.inputType === 'insertReplacementText' || !event.inputType);
+        onChange();
+      });
     }
-
-    amountInput.addEventListener('beforeinput', event => {
-      const start = amountInput.selectionStart;
-      const end = amountInput.selectionEnd;
-      if (start === null || start !== end) return;
-      const value = amountInput.value;
-      // Deleting next to an auto comma removes the digit beyond it instead.
-      if (event.inputType === 'deleteContentBackward' && value[start - 1] === ',') {
-        event.preventDefault();
-        amountInput.value = value.slice(0, start - 2) + value.slice(start);
-        amountInput.setSelectionRange(start - 2, start - 2);
-        applyTyping();
-        updateAmountField();
-      } else if (event.inputType === 'deleteContentForward' && value[start] === ',') {
-        event.preventDefault();
-        amountInput.value = value.slice(0, start + 1) + value.slice(start + 2);
-        amountInput.setSelectionRange(start + 1, start + 1);
-        applyTyping();
-        updateAmountField();
-      } else if (event.inputType === 'insertText' && event.data === ',') {
-        event.preventDefault();
-        amountInput.value = value.slice(0, start) + '.' + value.slice(end);
-        amountInput.setSelectionRange(start + 1, start + 1);
-        applyTyping();
-        updateAmountField();
-      }
-    });
-
-    amountInput.addEventListener('input', event => {
-      const value = amountInput.value;
-      // Complete a Colombian thousands group before limiting cents to two digits.
-      if (direction === 'copToUsd' && event.inputType === 'insertText' &&
-          amountInput.selectionStart === value.length &&
-          /^[1-9]\d{0,2}(?:,\d{3})*\.\d{3}$/.test(value)) {
-        amountInput.value = value.replace('.', ',');
-      }
-      applyTyping(event.inputType === 'insertFromPaste' || event.inputType === 'insertReplacementText');
-      updateAmountField();
-    });
+    bindAmount(amountInput, () => direction === 'copToUsd', updateAmountField);
     clearAmountButton.addEventListener('click', () => {
       amountInput.value = '';
       updateAmountField();
@@ -1009,7 +1013,7 @@ body {
     const sectionSwitch = document.querySelector('.section-switch');
     let scanModuleLoaded = false;
 
-    const sections = ['convert', 'exchange', 'scan'];
+    const sections = ['convert', 'scan', 'exchange'];
     function selectSection(section) {
       const scan = section === 'scan';
       document.dispatchEvent(new CustomEvent('scan-section', { detail: { active: scan } }));
@@ -1031,7 +1035,7 @@ body {
         script.src = './scan.js?v=2';
         script.onerror = () => {
           scanModuleLoaded = false;
-          byId('status').textContent = 'No se pudo cargar Scan. Vuelve a tocar la pestaña para reintentar.';
+          byId('status').textContent = 'No se pudo cargar Escanear. Vuelve a tocar la pestaña para reintentar.';
         };
         document.head.append(script);
       }
