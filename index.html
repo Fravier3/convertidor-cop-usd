@@ -406,6 +406,98 @@
     }
   </style>
   <link rel="stylesheet" href="./scan.css?v=1">
+  <style>
+.section-switch {
+  position: fixed;
+  z-index: 5;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: min(396px, calc(100% - 24px));
+  padding: 5px;
+  border: 1px solid #a59cec55;
+  border-radius: 22px;
+  background: #1c172e;
+  box-shadow: 0 8px 28px #08051480;
+}
+.section-switch button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: calc(100% / 3);
+  min-height: 44px;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: #bdb5d7;
+  font: 700 14px var(--font);
+  cursor: pointer;
+  transition: color .25s ease, transform .2s ease;
+}
+.section-switch button[aria-selected="true"] { color: #fff; }
+.section-switch button:active { transform: scale(.94); }
+.section-switch button > span { font-size: 23px; line-height: 1; }
+.switch-highlight {
+  position: absolute;
+  width: calc((100% - 10px) / 3);
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  border-radius: 17px;
+  background: linear-gradient(120deg, #6138c6, #277a91);
+  box-shadow: 0 3px 16px #6956e64d;
+  transition: transform .38s cubic-bezier(.34,1.35,.64,1);
+}
+.exchange-active .switch-highlight { transform: translateX(100%); }
+body {
+  padding-bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px);
+}
+
+    .scan-active .switch-highlight { transform: translateX(200%); }
+    @media(max-width: 374px) {
+      .section-switch button { font-size: 12px; padding: 0; gap: 3px; }
+      .section-switch button > span { font-size: 17px; }
+    }
+    .exchange {
+      position: relative; width: min(100%, 460px); min-width: 0; container-type: inline-size;
+      background: #1c172ef5; border: 1px solid #ffffff30; border-radius: 26px;
+      box-shadow: 0 18px 52px #09041b55; padding: clamp(16px, 5vw, 26px);
+    }
+    .exchange h1 { font-size: 1.32rem; margin: 0 0 6px; }
+    .exchange small { color: var(--dim); line-height: 1.55; }
+    .exchange label { display: block; font-size: .88rem; font-weight: 700; margin: 20px 0 8px; }
+    .quote-field { display: flex; align-items: center; gap: 8px; background: #120f20; border: 1px solid #ffffff33; border-radius: 16px; padding: 7px; }
+    .quote-field:focus-within { border-color: var(--usd); }
+    .quote-field input {
+      width: 100%; min-width: 0; height: 44px; border: none; outline: none; background: transparent;
+      font: 700 clamp(1.25rem, 6vw, 1.6rem) var(--font); color: white; text-align: center; scroll-margin-block: 110px;
+    }
+    .exchange button { cursor: pointer; border: 0; min-height: 44px; color: var(--usd); font: 700 .84rem var(--font); background: transparent; }
+    .quote-field button { flex: 0 0 44px; border-radius: 11px; background: #302947; font-size: 1.5rem; }
+    .quote-field button:active { background: #494067; }
+    .quote-field b { color: var(--usd); padding: 0 12px; }
+    #cashUSD { text-align: left; padding-left: 12px; }
+    .quote-meta { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 10px; }
+    .quote-meta button { padding-inline: 0; text-align: right; }
+    .receipt { padding: 20px 12px; text-align: center; border-radius: 17px; background: linear-gradient(120deg,#35306a,#15434d); }
+    .receipt strong { display: block; font-size: clamp(1.45rem, 9cqi, 2.3rem); margin: 6px 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .receipt small { color: #efffff; }
+    .receipt b { color: var(--usd); font-size: .88rem; }
+    @keyframes arrive { from { opacity: 0; transform: translateY(9px); } }
+    @media(prefers-reduced-motion: no-preference) {
+      .exchange, .receipt { animation: arrive .3s ease-out both; }
+      .receipt { animation-delay: .07s; }
+    }
+    @media(prefers-reduced-motion: reduce) { .switch-highlight, .section-switch button { transition: none; } }
+    @media(min-width: 740px) and (max-height: 580px) {
+      .exchange { width: min(100%, 820px); display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; padding-block: 12px; }
+      .exchange label { margin-top: 8px; }
+      .receipt strong { font-size: 1.65rem; }
+    }
+  </style>
 </head>
 <body>
   <div class="bg-blob b1" aria-hidden="true"></div>
@@ -474,6 +566,29 @@
     </section>
     <footer class="foot">Fran's Dev</footer>
   </main>
+  <section class="exchange" id="exchangePanel" role="tabpanel" aria-labelledby="exchangeTab" hidden>
+    <div>
+      <h1>Casa de cambio</h1>
+      <small id="reference"></small>
+      <label for="cashUSD">Dólares que entregas</label>
+      <div class="quote-field">
+        <input id="cashUSD" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next">
+        <b>USD</b>
+      </div>
+      <label for="offer">Pesos por cada dólar (COP)</label>
+      <div class="quote-field">
+        <button id="minus" aria-label="Restar un peso">−</button>
+        <input id="offer" inputmode="decimal" placeholder="Escribe la tasa" autocomplete="off" enterkeyhint="done">
+        <button id="plus" aria-label="Sumar un peso">+</button>
+      </div>
+      <div class="quote-meta"><small id="modeLabel"></small><button id="resetOffer">Usar referencia</button></div>
+    </div>
+    <div class="receipt" role="status" aria-atomic="true">
+      <b>Recibes en COP</b>
+      <strong id="cashCOP">—</strong>
+      <small id="difference"></small>
+    </div>
+  </section>
   <section class="scan-panel" id="scanPanel" role="tabpanel" aria-labelledby="scanTab" hidden>
     <div class="scan-content">
       <h1>Scan</h1>
@@ -500,6 +615,9 @@
     <span class="switch-highlight" aria-hidden="true"></span>
     <button id="convertTab" type="button" role="tab" aria-selected="true" aria-controls="convertPanel">
       <span aria-hidden="true">⇄</span> Convertir
+    </button>
+    <button id="exchangeTab" type="button" role="tab" aria-selected="false" aria-controls="exchangePanel" tabindex="-1">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 7h5m6 0h9M2 17h10m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg> Cambio
     </button>
     <button id="scanTab" type="button" role="tab" aria-selected="false" aria-controls="scanPanel" tabindex="-1">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 12h10"/></svg> Scan
@@ -574,6 +692,74 @@
       }
     }
 
+    const cash = byId('cashUSD');
+    const offer = byId('offer');
+    const quoteKey = 'convertidor:exchange';
+    const quote = readSaved('sessionStorage', quoteKey);
+    cash.value = quote?.amount || '';
+    let manual = typeof quote?.offer === 'string';
+    if (manual) offer.value = quote.offer;
+    const pesos = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
+
+    function parseCash(text, decimals) {
+      let value = text.trim().replace(/^\$\s*/, '');
+      // Accept both 3.850,50 and 3,850.50, including grouped whole pesos.
+      if (/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(value)) value = value.replaceAll('.', '');
+      else if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(value)) value = value.replaceAll(',', '');
+      value = value.replace(',', '.');
+      if (!/^\d{0,9}(\.\d*)?$/.test(value) || (value.split('.')[1] || '').length > decimals) return NaN;
+      return Number(value);
+    }
+
+    function renderQuote() {
+      const amount = parseCash(cash.value, 2);
+      const price = manual ? parseCash(offer.value, 6) : rate;
+      byId('modeLabel').textContent = manual ? 'Tasa manual' : rate ? 'Tasa de referencia' : 'Sin referencia';
+      byId('resetOffer').disabled = !rate || !manual;
+      byId('resetOffer').style.visibility = rate && manual ? 'visible' : 'hidden';
+      const ready = validRate(amount) && validRate(price);
+      const total = ready ? Math.round(amount * price * 100) : 0;
+      const delta = rate ? total - Math.round(amount * rate * 100) : 0;
+      byId('cashCOP').textContent = ready ? money.format(total / 100) : '—';
+      byId('difference').textContent = !validRate(price) ? 'Ingresa una tasa mayor que cero'
+        : !validRate(amount) ? 'Ingresa el monto en USD'
+        : !rate ? 'Sin referencia para comparar'
+        : !manual ? 'Con la tasa de referencia'
+        : !delta ? 'Igual que con la referencia'
+        : money.format(Math.abs(delta) / 100) + ' COP ' + (delta > 0 ? 'más' : 'menos') + ' que con la referencia';
+    }
+
+    function setReference() {
+      if (!manual) offer.value = rate ? pesos.format(rate) : '';
+      renderQuote();
+    }
+    function saveQuote() {
+      save('sessionStorage', quoteKey, { amount: cash.value, offer: manual ? offer.value : null });
+      renderQuote();
+    }
+    cash.addEventListener('input', saveQuote);
+    offer.addEventListener('input', () => { manual = true; saveQuote(); });
+    for (const field of [cash, offer]) {
+      field.addEventListener('focus', () => field.select());
+      field.addEventListener('keydown', event => {
+        if (event.key === 'Enter') field === cash ? offer.focus() : field.blur();
+      });
+    }
+    for (const [id, step] of [['minus', -1], ['plus', 1]]) {
+      byId(id).addEventListener('click', () => {
+        const next = (manual ? parseCash(offer.value, 6) : rate ?? NaN) + step;
+        if (!validRate(next) || next >= 1e9) return;
+        manual = true;
+        offer.value = pesos.format(next);
+        saveQuote();
+      });
+    }
+    byId('resetOffer').addEventListener('click', () => {
+      manual = false;
+      setReference();
+      saveQuote();
+    });
+
     function renderRate(stale, unavailable = false) {
       byId('liveDot').classList.toggle('stale', stale);
       rateToggle.disabled = rate === null;
@@ -583,6 +769,8 @@
       const date = typeof rateDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rateDate)
         ? new Date(rateDate + 'T00:00:00Z') : null;
       const dateLabel = date && Number.isFinite(date.getTime()) ? rateDateFormat.format(date) : 'Fecha no disponible';
+      byId('reference').textContent = rate ? (stale ? 'Guardada' : 'Referencia') + ' · ' + pesos.format(rate) + ' COP por USD · ' + dateLabel : byId('rateInfo').textContent;
+      setReference();
       rateDetails.textContent = `${dateLabel} · ${stale ? 'Tasa guardada' : 'Tasa de referencia'}`;
     }
 
@@ -821,12 +1009,18 @@
     const sectionSwitch = document.querySelector('.section-switch');
     let scanModuleLoaded = false;
 
-    function selectSection(scan) {
+    const sections = ['convert', 'exchange', 'scan'];
+    function selectSection(section) {
+      const scan = section === 'scan';
       document.dispatchEvent(new CustomEvent('scan-section', { detail: { active: scan } }));
       scanPanel.hidden = !scan;
-      convertPanel.hidden = scan;
+      convertPanel.hidden = section !== 'convert';
+      byId('exchangePanel').hidden = section !== 'exchange';
+      sectionSwitch.classList.toggle('exchange-active', section === 'exchange');
       sectionSwitch.classList.toggle('scan-active', scan);
-      for (const [id, selected] of [['convertTab', !scan], ['scanTab', scan]]) {
+      for (const name of sections) {
+        const id = name + 'Tab';
+        const selected = name === section;
         byId(id).setAttribute('aria-selected', String(selected));
         byId(id).tabIndex = selected ? 0 : -1;
       }
@@ -842,14 +1036,14 @@
         document.head.append(script);
       }
     }
-    byId('convertTab').addEventListener('click', () => selectSection(false));
-    byId('scanTab').addEventListener('click', () => selectSection(true));
+    sections.forEach(name => byId(name + 'Tab').addEventListener('click', () => selectSection(name)));
     sectionSwitch.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const scan = event.key === 'End' || (event.key !== 'Home' && byId('convertTab').getAttribute('aria-selected') === 'true');
-      selectSection(scan);
-      byId(scan ? 'scanTab' : 'convertTab').focus();
+      const i = sections.findIndex(name => byId(name + 'Tab') === event.target);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (i + (event.key === 'ArrowLeft' ? 2 : 1)) % 3;
+      selectSection(sections[next]);
+      byId(sections[next] + 'Tab').focus();
     });
 
     if ('serviceWorker' in navigator) {
@@ -861,7 +1055,7 @@
       let reloading = false;
 
       function applyUpdate() {
-        if (!awaitingReload || reloading || document.hidden || document.activeElement === amountInput || !scanPanel.hidden) return;
+        if (!awaitingReload || reloading || document.hidden || document.activeElement === amountInput || convertPanel.hidden) return;
         reloading = true;
         location.reload();
       }
