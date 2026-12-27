@@ -8,7 +8,7 @@
 - Hecho: Cambio en index.html con tasa editable, referencia de Frankfurter, diferencia en COP y restauración. Sin comisiones adicionales.
 - Cambio muestra la referencia fechada bajo el campo. Al cargar o volver del segundo plano se consulta la tasa y se descarta la oferta manual. Se conservan el monto y su moneda en sesión. Probado con eventos simulados de visibilidad, restauración, recarga y red no disponible.
 - Cambio permite invertir USD y COP sin modificar el monto escrito ni la tasa en COP por USD. Comprobado con 350,000 COP a 3,500 = 100 USD y diferencia de 12.50 USD frente a 4,000.
-- Se añadió una explicación debajo de la tarjeta de Cambio, antes de la navegación. Verificados el HTML de la sección y los cálculos en ambas direcciones.
+- La explicación termina en «cuánto recibirás por tu dinero» debajo de la tarjeta de Cambio, antes de la navegación. Verificados el HTML de la sección y los cálculos en ambas direcciones.
 - Decisiones tomadas: conservar Convertir y Scan independientes. Diseño adaptable siguiendo https://github.com/GoogleChrome/modern-web-guidance (clamp y unidades de contenedor).
 - Pruebas de lógica con DOM simulado: 100 USD a 3.850,50, formatos alternos, ajustes, tasa cero, comparación, inversa, restauración y recuperación del borrador tras cargar la versión previa y volver. Pendiente validar interfaz móvil y recarga real sin conexión.
 - En progreso: sin cambios en Scanner, fuentes de tasa ni formato almacenado.
