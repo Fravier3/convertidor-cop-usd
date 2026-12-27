@@ -481,6 +481,10 @@ body {
     .quote-field button:active { background: #494067; }
     .quote-field b { color: var(--usd); padding: 0 12px; }
     #cashUSD { text-align: left; padding-left: 12px; }
+    .exchange #reference {
+      display: block; margin-top: 9px; font-size: clamp(.8rem, 3.6cqi, .9rem);
+      color: var(--usd); font-weight: 600; text-align: center; text-wrap: balance;
+    }
     .quote-meta { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 10px; }
     .quote-meta button { padding-inline: 0; text-align: right; }
     .receipt { padding: 20px 12px; text-align: center; border-radius: 17px; background: linear-gradient(120deg,#35306a,#15434d); }
@@ -570,7 +574,6 @@ body {
   <section class="exchange" id="exchangePanel" role="tabpanel" aria-labelledby="exchangeTab" hidden>
     <div>
       <h1>Casa de cambio</h1>
-      <small id="reference"></small>
       <label for="cashUSD">Dólares que entregas</label>
       <div class="quote-field">
         <input id="cashUSD" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next">
@@ -579,9 +582,10 @@ body {
       <label for="offer">Pesos por cada dólar (COP)</label>
       <div class="quote-field">
         <button id="minus" aria-label="Restar un peso">−</button>
-        <input id="offer" inputmode="decimal" placeholder="Escribe la tasa" autocomplete="off" enterkeyhint="done">
+        <input id="offer" aria-describedby="reference" inputmode="decimal" placeholder="Escribe la tasa" autocomplete="off" enterkeyhint="done">
         <button id="plus" aria-label="Sumar un peso">+</button>
       </div>
+      <small id="reference"></small>
       <div class="quote-meta"><small id="modeLabel"></small><button id="resetOffer">Usar referencia</button></div>
     </div>
     <div class="receipt" role="status" aria-atomic="true">
@@ -698,8 +702,8 @@ body {
     const quoteKey = 'convertidor:exchange';
     const quote = readSaved('sessionStorage', quoteKey);
     cash.value = formatTyping(quote?.amount || '', 0, true).value;
-    let manual = typeof quote?.offer === 'string';
-    if (manual) offer.value = formatTyping(quote.offer, 0, true, 6).value;
+    // A previous visit's offer must never replace the current reference.
+    let manual = false;
     const pesos = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 
     function parseCash(text, decimals) {
@@ -735,7 +739,7 @@ body {
       renderQuote();
     }
     function saveQuote() {
-      save('sessionStorage', quoteKey, { amount: cash.value, offer: manual ? offer.value : null });
+      save('sessionStorage', quoteKey, { amount: cash.value });
       renderQuote();
     }
     bindAmount(cash, () => false, saveQuote);
@@ -770,7 +774,7 @@ body {
       const date = typeof rateDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rateDate)
         ? new Date(rateDate + 'T00:00:00Z') : null;
       const dateLabel = date && Number.isFinite(date.getTime()) ? rateDateFormat.format(date) : 'Fecha no disponible';
-      byId('reference').textContent = rate ? (stale ? 'Guardada' : 'Referencia') + ' · ' + pesos.format(rate) + ' COP por USD · ' + dateLabel : byId('rateInfo').textContent;
+      byId('reference').textContent = rate ? (stale ? 'Tasa guardada' : 'Tasa actual') + ' · ' + pesos.format(rate) + ' COP por USD · ' + dateLabel : byId('rateInfo').textContent;
       setReference();
       rateDetails.textContent = `${dateLabel} · ${stale ? 'Tasa guardada' : 'Tasa de referencia'}`;
     }
@@ -998,9 +1002,22 @@ body {
     renderGuides();
     refreshRate();
     setInterval(() => { if (!document.hidden) refreshRate(); }, rateRefreshInterval);
+    // Mobile browsers can resume a page without loading the document again.
+    let away = document.hidden;
+    function resumeExchange() {
+      if (!away || document.hidden) return;
+      away = false;
+      manual = false;
+      renderRate(true);
+      lastRateCheck = 0;
+      refreshRate();
+    }
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshRate();
+      if (document.hidden) away = true;
+      else resumeExchange();
     });
+    addEventListener('pagehide', () => { away = true; });
+    addEventListener('pageshow', resumeExchange);
     addEventListener('online', () => {
       lastRateCheck = 0;
       refreshRate();
